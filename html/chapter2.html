@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <base href="./">
+    <title>第 2 章：FRP 基础与内核态实现约束</title>
+    <link rel="stylesheet" href="assets/style.css">
+    <link rel="stylesheet" href="assets/highlight.css">
+    <script src="assets/script.js" defer></script>
+    <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <script>
+        window.MathJax = {
+            tex: {
+                inlineMath: [['$', '$']],
+                displayMath: [['$$', '$$']],
+                processEscapes: false,
+                packages: {'[+]': ['noerrors', 'ams']}
+            },
+            options: {
+                ignoreHtmlClass: 'tex2jax_ignore',
+                processHtmlClass: 'tex2jax_process'
+            },
+            loader: {
+                load: ['[tex]/noerrors', '[tex]/ams']
+            }
+        };
+    </script>
+</head>
+<body>
+    <div class="container">
+        <nav id="sidebar" class="sidebar">
+            <div class="sidebar-header">
+                <h3>目录</h3>
+                <button id="sidebar-toggle" class="sidebar-toggle">
+                    <span></span>
+                    <span></span>
+                    <span></span>
+                </button>
+            </div>
+            <div class="sidebar-search">
+                <input type="text" id="sidebar-search-input" placeholder="搜索..." autocomplete="off">
+            </div>
+            <div id="tree-container">
+                <ul class="nav-list"><li class=""><a href="index.html">用 Functional Reactive Programming 重构操作系统</a></li><li class=""><a href="chapter1.html">第 1 章：为什么用 Functional Reactive Programming 重构操作系统</a></li><li class="active"><a href="chapter2.html">第 2 章：FRP 基础与内核态实现约束</a></li><li class=""><a href="chapter3.html">第 3 章：操作系统基础回顾与“可重构点”清单</a></li><li class=""><a href="chapter4.html">第 4 章：Reactive Kernel 架构：事件总线 + 状态存储</a></li><li class=""><a href="CLAUDE.html">Untitled</a></li></ul>
+            </div>
+        </nav>
+        
+        <main class="content">
+            <article>
+                <h1 id="2-frp">第 2 章：FRP 基础与内核态实现约束</h1>
+<h2 id="21">2.1 开篇：思维模式的倒转</h2>
+<p>在传统操作系统开发中，我们习惯于<strong>指令式编程（Imperative Programming）</strong>。思维模式是：“CPU 现在在哪里？下一步执行哪条指令？锁在哪里？谁在持有数据？”这是一种以<strong>控制流（Control Flow）</strong>为中心的视角。</p>
+<p>而在 Functional Reactive Programming (FRP) 重构的操作系统中，思维模式必须倒转：<strong>“数据从哪里产生？它要流向哪里？谁对这个数据的变化感兴趣？”</strong> 这是一种以<strong>数据流（Dataflow）</strong>为中心的视角。</p>
+<p>本章是全书的理论基石。我们将建立一套通用的词汇表，并在“内核态”这个对资源极度敏感的严苛环境中，重新定义这些词汇的实现方式。我们不仅要学习 FRP，还要学习<strong>Zero-Cost FRP</strong>——一种没有垃圾回收（GC）、没有动态内存分配、甚至没有深层栈调用的反应式编程。</p>
+<p><strong>学习目标：</strong></p>
+<ol>
+<li><strong>原语映射</strong>：深刻理解 Signal（连续信号）与 Stream（离散事件流）与物理硬件特性的对应关系。</li>
+<li><strong>内核约束</strong>：掌握在禁止 <code>malloc</code> 和栈空间仅 4KB 的环境下，如何实现流式处理。</li>
+<li><strong>算子语义</strong>：将内核常见模式（如 NAPI 轮询、锁等待、协议栈解析）映射为标准 FRP 算子。</li>
+<li><strong>背压模型</strong>：理解内核稳定性之源——如何在 Push 和 Pull 之间建立弹性的背压机制。</li>
+</ol>
+<hr />
+<h2 id="22">2.2 核心模型：时间与变化</h2>
+<p>在 FRP 内核中，静态的数据是不存在的，存在的只有“随时间变化的值”。</p>
+<h3 id="221-stream-vs-signal">2.2.1 两大支柱：Stream vs Signal</h3>
+<p>任何操作系统内的实体都可以归类为以下两种形态之一：</p>
+<h4 id="1-event-stream">1. Event Stream (散事件流)</h4>
+<ul>
+<li><strong>定义</strong>：一个随时间发生的<strong>离散</strong>事件序列。</li>
+<li><strong>数学语义</strong>：<code>Stream&lt;T&gt; = [(t1, v1), (t2, v2), ...]</code>，其中 <code>t</code> 是单调递增的。</li>
+<li><strong>内核映射</strong>：<ul>
+<li><strong>中断</strong>：<code>Stream&lt;IRQ&gt;</code>（硬件产生的瞬间脉冲）。</li>
+<li><strong>网络包</strong>：<code>Stream&lt;Packet&gt;</code>（到达网卡的帧）。</li>
+<li><strong>按键</strong>：<code>Stream&lt;KeyCode&gt;</code>（按下/抬起）。</li>
+<li><strong>页错误</strong>：<code>Stream&lt;PageFault&gt;</code>（异常发生的那一刻）。</li>
+</ul>
+</li>
+<li><strong>关键特性</strong>：你无法“查询”一个流的当前值，你只能“响应”它的下一次发生。</li>
+</ul>
+<h4 id="2-signal-behavior">2. Signal / Behavior (连续信号)</h4>
+<ul>
+<li><strong>定义</strong>：一个随时间<strong>连续</strong>变化的值。</li>
+<li><strong>数学语义</strong>：<code>Signal&lt;T&gt; = Time -&gt; T</code>。在任意时刻 <code>t</code>，都有一个确定的值。</li>
+<li><strong>内核映射</strong>：<ul>
+<li><strong>系统负载</strong>：<code>Signal&lt;LoadAvg&gt;</code>。</li>
+<li><strong>内存水位</strong>：<code>Signal&lt;FreePages&gt;</code>。</li>
+<li><strong>TCP 状态</strong>：<code>Signal&lt;TcpState&gt;</code> (LISTEN -&gt; SYN_RCVD -&gt; ESTABLISHED)。</li>
+<li><strong>设备电源态</strong>：<code>Signal&lt;PowerState&gt;</code> (D0, D1, D3)。</li>
+</ul>
+</li>
+<li><strong>关键特性</strong>：总是有一个“当前值”。它通常由 Stream 经过处理（累积）而来。</li>
+</ul>
+<p><strong>ASCII 图解：Stream 与 Signal 的转换</strong></p>
+<div class="codehilite"><pre><span></span><code>[转换关系：Stream --(scan)--&gt; Signal --(sample)--&gt; Stream]
+
+1. Stream (Source): 键盘按键流 (Stream&lt;Char&gt;)
+   Events:      ---&#39;a&#39;-------&#39;b&#39;-----------&#39;backspace&#39;----&gt; Time
+
+2. Operator:    scan((buffer, char) =&gt; logic(buffer, char))
+
+3. Signal:      当前行缓冲区内容 (Signal&lt;String&gt;)
+   Value:       &quot;&quot; &quot;a&quot;       &quot;ab&quot;          &quot;a&quot;            (连续状态)
+                ^  ^         ^             ^
+   (状态在两个事件之间是保持不变的 / Continuous hold)
+
+4. Operator:    sample(TimerStream(1s))  &lt;-- 定时器采样
+
+5. Stream (Sink): 自动保存流 (Stream&lt;String&gt;)
+   Events:      ---------------------------&quot;a&quot;------------&gt; Time
+</code></pre></div>
+
+<h3 id="222-push-vs-pull">2.2.2 交互模式：Push vs Pull</h3>
+<p>在内核设计中，区分推（Push）和拉（Pull）决定了系统的延迟和吞吐特性</p>
+<p>| 模式 | 驱动力 | 数据流向 | 典型场景 | FRP 对应物 | 优缺点 |</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">模式</th>
+<th style="text-align: left;">驱动力</th>
+<th style="text-align: left;">数据流向</th>
+<th style="text-align: left;">典型场景</th>
+<th style="text-align: left;">FRP 对应物</th>
+<th style="text-align: left;">优缺点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Push</strong></td>
+<td style="text-align: left;"><strong>生产者</strong></td>
+<td style="text-align: left;">上游 -&gt; 下游</td>
+<td style="text-align: left;">中断、硬件事件、Panic</td>
+<td style="text-align: left;"><code>Observable</code> / <code>Subject</code></td>
+<td style="text-align: left;"><strong>低延迟</strong>，但容易淹没消费者（需要背压）。</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Pull</strong></td>
+<td style="text-align: left;"><strong>消费者</strong></td>
+<td style="text-align: left;">下游 &lt;- 上游</td>
+<td style="text-align: left;"><code>read()</code> 系统调用、轮询</td>
+<td style="text-align: left;"><code>Iterable</code> / <code>Future</code></td>
+<td style="text-align: left;"><strong>可控性强</strong>，但可能导致空转或阻塞等待。</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Rule of Thumb (经验法则)</strong>：</p>
+<blockquote>
+<p><strong>内核是推拉转换器</strong>。
+硬件侧通常是 <strong>Push</strong> (中断)；应用侧通常是 <strong>Pull</strong> (系统调用)。
+反应式内核的任务是建立一个中间层（Buffer/Queue/Reactor），将硬件的 Push 转换为应用的 Pull，或者在 Async I/O 场景下，将硬件的 Push 路由到应用的 Push (回调/Signal)。</p>
+</blockquote>
+<hr />
+<h2 id="23-frp">2.3 内核态 FRP 的三大实现约束</h2>
+<p>这是本教程与普通 RxJava/RxJS 教程最大的不同点。在内核中，我们不仅要正确，还要“活下来”。</p>
+<h3 id="231-the-zero-allocation-rule">2.3.1 零分配原则 (The Zero-Allocation Rule)</h3>
+<p><strong>问题</strong>：在常规 FRP 中，每产生一个事件通常意味着 <code>new Event(data)</code>。在内核中断上下文（ISR），动态内存分配（<code>kmalloc</code>）不仅慢，而且可能被禁止（因为可能导致睡眠或锁竞争），甚至导致碎片化。</p>
+<p><strong>解决方案：侵入式流 (Intrusive Streams) 与 环形对象池</strong></p>
+<ol>
+<li>
+<p><strong>侵入式数据结构</strong>：
+    事件数据结构本身包含了链表节点指针。数据就是节点，不需要额外的包装器（Wrapper）。</p>
+<ul>
+<li><em>传统</em>：<code>List&lt;Node&lt;Packet&gt;&gt;</code></li>
+<li><em>内核 FRP</em>：<code>Packet { data, next_observer_ptr }</code></li>
+</ul>
+</li>
+<li>
+<p><strong>静态拓扑 (Static Topology)</strong>：
+    很多流的结构（算子连接图）在启动时（Boot time）或驱动加载时就固定了。这允许我们预分配所有算子所需的内存，运行时零分配。</p>
+</li>
+<li>
+<p><strong>对象池 (Ring Buffer / Slab)</strong>：
+    对于高频事件（如网络包），使用预分配的 Ring Buffer。事件的生产只是移动读写指针，不涉及内存分配。</p>
+</li>
+</ol>
+<h3 id="232-stack-safety">2.3.2 栈空间保护 (Stack Safety)</h3>
+<p><strong>问题</strong>：FRP 鼓励链式调用：<code>source.map().filter().scan().subscribe()</code>。这在机器码层面是一层套一层的函数调用。内核栈通常只有 4KB~8KB。一个深层的流处理链加上中断嵌套，极易引发 <strong>Kernel Stack Overflow</strong>，导致系统崩溃。</p>
+<p><strong>解决方案：蹦床调度 (Trampolining) 与 延续传递 (CPS)</strong></p>
+<p>不要直接递归调用 <code>next.onNext()</code>。</p>
+<ul>
+<li><strong>同步蹦床</strong>：算子返回一个“任务”，主循环在一个平坦的栈上依次执行这些任务。</li>
+</ul>
+<div class="codehilite"><pre><span></span><code>Stack Frame: [ Main Loop ]  &lt;-- 只有一层深度
+                  |
+
+       1. Pop Task -&gt; Exec Map Operator -&gt; Push Filter Task
+                  |
+
+       2. Pop Task -&gt; Exec Filter Operator -&gt; Push Scan Task
+</code></pre></div>
+
+<ul>
+<li><strong>异步边界</strong>：在长链条中间插入 <code>observeOn(WorkQueue)</code>。当前的 ISR 栈在将数据推入队列后立即返回，剩余的处理由内核线程在新的栈底接手。</li>
+</ul>
+<h3 id="233-time-clocks">2.3.3 时间与时钟 (Time &amp; Clocks)</h3>
+<p><strong>问题</strong>：内核无法像用户态那样简单地调用 <code>setTimeout</code>，因为内核本身就是实现 <code>setTimeout</code> 的人。</p>
+<p><strong>解决方案：分层时间轮 (Hierarchical Timing Wheels)</strong></p>
+<ul>
+<li>内核 FRP 的 <code>timer</code> 算子必须直接基于硬件时钟（TSC/APIC）。</li>
+<li>必须区分 <strong>Wall Clock Time</strong> (墙上时间，会跳变，受 NTP 影响) 和 <strong>Monotonic Time</strong> (单调时间，用于度量间隔)。</li>
+<li>流的重放测试依赖于 <strong>Virtual Time</strong> (虚拟时间)，这允许我们在几毫秒内模拟系统运行数天的行为。</li>
+</ul>
+<hr />
+<h2 id="24-os">2.4 通用算子在 OS 中的语义</h2>
+<p>我们将常用的函数式算子映射到操作系统原语：</p>
+<p>| 算子 (Operator) | 逻辑语义 | 操作系统隐喻 (OS Metaphor) | 实现注意事项 |</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">算子 (Operator)</th>
+<th style="text-align: left;">逻辑语义</th>
+<th style="text-align: left;">操作系统隐喻 (OS Metaphor)</th>
+<th style="text-align: left;">实现注意事项</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>map</code></td>
+<td style="text-align: left;">1对1变换</td>
+<td style="text-align: left;"><strong>协议解包</strong>：EthFrame -&gt; IPPacket</td>
+<td style="text-align: left;">必须是纯函数，无副作用，无锁。</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>filter</code></td>
+<td style="text-align: left;">1对0/1</td>
+<td style="text-align: left;"><strong>防火墙 / 权限检查</strong>：丢弃非法包</td>
+<td style="text-align: left;">这里的逻辑必须极快，避免阻塞热路径。</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>merge</code></td>
+<td style="text-align: left;">多对1</td>
+<td style="text-align: left;"><strong>中断控制器 / 多路复用</strong>：多个源汇入单一处理流</td>
+<td style="text-align: left;">需处理并发，必须由原子操作或自旋锁保护。</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>switchLatest</code></td>
+<td style="text-align: left;">切换</td>
+<td style="text-align: left;"><strong>上下文切换 (Context Switch)</strong>：关注点转移到新进程</td>
+<td style="text-align: left;">也就是“抢占”。旧流被挂起或取消，新流接管 CPU。</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>combineLatest</code></td>
+<td style="text-align: left;">状态同步</td>
+<td style="text-align: left;"><strong>依赖检查</strong>：(Socket就绪, 缓冲区有空, 获得锁) -&gt; 可写</td>
+<td style="text-align: left;">避免“中间态抖动” (Glitch)。</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>zip</code></td>
+<td style="text-align: left;">配对</td>
+<td style="text-align: left;"><strong>指令流水线</strong>：取指 + 取数 -&gt; 执行</td>
+<td style="text-align: left;">严格等待两个流的数据都到达，可能引入延迟。</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>scan</code></td>
+<td style="text-align: left;">累积状态</td>
+<td style="text-align: left;"><strong>TCP 状态机 / 文件偏移量</strong></td>
+<td style="text-align: left;">这是 Stream 转 Signal 的核心。状态存储需考虑一致性。</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>throttle</code></td>
+<td style="text-align: left;">节流</td>
+<td style="text-align: left;"><strong>中断缓和 (Interrupt Coalescing)</strong></td>
+<td style="text-align: left;">防止中断风暴 (Interrupt Storm)。</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>distinctUntilChanged</code></td>
+<td style="text-align: left;">去重</td>
+<td style="text-align: left;"><strong>边缘触发 (Edge Triggered)</strong></td>
+<td style="text-align: left;">只在电平翻转时通知，模拟 epoll 的 ET 模式。</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>retry</code></td>
+<td style="text-align: left;">错误恢复</td>
+<td style="text-align: left;"><strong>驱动复位 / 重新挂载</strong></td>
+<td style="text-align: left;">需要指数退避策略，防止死循环。</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="25-backpressure">2.5 背压 (Backpressure)：内核的生死线</h2>
+<p>在 UI 编程中，背压处理不好只是界面卡顿；在内核中，背压处理不好意味着 <strong>OOM (Out of Memory)</strong> 或 <strong>死锁</strong>。</p>
+<h3 id="251-pull-based-request-n">2.5.1 拉式背压 (Pull-based / Request-n)</h3>
+<p>消费者显式告诉生产者：“给我 N 个数据”。</p>
+<ul>
+<li><strong>场景</strong>：用户态 <code>read(buf, 1024)</code>。</li>
+<li><strong>FRP 实现</strong>：内核流不主动 Push，而是注册一个 <code>Availability Signal</code>。只有当用户态发出 Pull 请求（Credit），内核才从网卡 Ring Buffer 搬运数据。</li>
+</ul>
+<h3 id="252-push-based-feedback">2.5.2 推式背压 (Push-based / Feedback)</h3>
+<p>生产者太快，消费者处理不过来。</p>
+<ul>
+<li><strong>策略 A: Drop (丢弃)</strong><ul>
+<li><em>场景</em>：UDP 包，实时视频流。缓冲区满即丢弃最新或最旧的数据。</li>
+<li><em>算子</em>：<code>onBackpressureDrop</code>。</li>
+</ul>
+</li>
+<li><strong>策略 B: Buffer (缓冲)</strong><ul>
+<li><em>场景</em>：短暂的流量突发。</li>
+<li><em>风险</em>：必须有硬性上限（Bounded Buffer），否则耗尽内核内存。</li>
+</ul>
+</li>
+<li><strong>策略 C: Feedback (反馈控制)</strong><ul>
+<li><em>场景</em>：TCP 流量控制。</li>
+<li><em>机制</em>：下游处理变慢 -&gt; <code>Window Size Signal</code> 变小 -&gt; 上游发送速率降低 -&gt; 最终源头（对端主机）降低发送速率。这是<strong>跨网络节点的反应式背压</strong>。</li>
+</ul>
+</li>
+</ul>
+<hr />
+<h2 id="26">2.6 本章小结</h2>
+<ol>
+<li><strong>思维转换</strong>：从控制流（Instruction Pointer）转向数据流（Event Propagation）。</li>
+<li><strong>两大支柱</strong>：<strong>Stream</strong> 处理离散中断与事件，<strong>Signal</strong> 管理资源状态与配置。</li>
+<li><strong>生存法则</strong>：内核态 FRP 必须是 <strong>Zero-Allocation</strong>（使用对象池/侵入式结构）和 <strong>Stack-Safe</strong>（使用蹦床/异步边界）。</li>
+<li><strong>算子即组件</strong>：操作系统的许多经典机制（如防火墙、调度器、协议栈）本质上就是 filter、switchLatest 和 scan 算子的组合。</li>
+<li><strong>背压至上</strong>：没有背压机制的流处理在内核中是不可接受的，必须明定义 Drop、Buffer 或 Feedback 策略。</li>
+</ol>
+<hr />
+<h2 id="27">2.7 练习题</h2>
+<h3 id="_1">基础题 (熟悉概念)</h3>
+<p><strong>Q1: 建模练习</strong>
+请将以下 Linux 内核概念映射为 FRP 原语（Stream, Signal 或 Operator），并解释原因。</p>
+<ol>
+<li><code>/proc/meminfo</code> 中的 <code>MemFree</code> 数值。</li>
+<li><code>epoll_wait</code> 返回的就绪事件列表。</li>
+<li><code>OOM Killer</code> (当内存不足时杀掉进程的机制)。</li>
+<li>自旋锁 (Spinlock)。</li>
+</ol>
+<details>
+<summary>点击查看参考答案</summary>
+<ol>
+<li><strong>Signal</strong>。这是一个随时间连续变化的数值状态，随时可采样。</li>
+<li><strong>Stream</strong>。这是一系列离散的通知事件，告诉应用程序“现在”可以读写了。</li>
+<li><strong>Operator / Effect</strong>。这类似于一个带有条件的 <code>Action</code>，监听内存压力 Signal，当阈值触发时执行副作用（Kill）。</li>
+<li><strong>Operator (gate/filter)</strong>。自旋锁在 FRP 中可以看作是一个 <code>gate</code> 算子，只有当锁状态 Signal 为 Free 时，才允许数据流通过，否则阻塞或重试。</li>
+</ol>
+</details>
+<p><strong>Q2: Hot vs Cold</strong>
+在设备驱动开发中，硬件中断源（如鼠标中断）应该是 Hot Observable 还是 Cold Observable？为什么？如果你错误地把它当成了另一种，会发生什么？</p>
+<details>
+<summary>点击查看参考答案</summary>
+<p><strong>Hot Observable (Multicast)</strong>。</p>
+<ul>
+<li><strong>原因</strong>：无论操作系统是否在监听，物理动作（移动鼠标）都在发生，硬件都在产生电信号。这是生产者主导的。</li>
+<li><strong>错误后果</strong>：如果你把它建模为 Cold（每个订阅者触发一次独立的“生产”），那么当你即想记录鼠标轨迹（Log Stream）又想控制光标（Cursor Stream）时，两次 <code>subscribe</code> 可能会导致驱动尝试初始化硬件两次，或者导致状态不一致（一个流收到了数据，另一个没收到）。</li>
+</ul>
+</details>
+<p><strong>Q3: 算子组合</strong>
+你需要实现一个功能：当 CPU 温度（Signal A）超过 80度 且 持续时间超过 5秒 时，触发降频事件。请列出你会用到的 2-3 个算子。</p>
+<details>
+<summary>点击看参考答案</summary>
+<ol>
+<li><code>map</code>: 将温度数值转换为布尔值 (temp &gt; 80)。</li>
+<li><code>debounce</code> 或 <code>window</code>: 用于处理“持续时间”概念，过滤掉短暂的尖峰。<ul>
+<li><em>更精确的做法</em>：<code>signal.filter(t =&gt; t &gt; 80).debounce(5s)</code> (如果 debounce 语义是稳定后才发射)。</li>
+<li><em>或者</em>：<code>sample(timer)</code> 配合 <code>scan</code> 计数器。</li>
+</ul>
+</li>
+</ol>
+</details>
+<p><strong>Q4: 内存约束</strong>
+为什么在中断处理函数的流中不能使用 <code>new Packet()</code>？请列出两个具体原因。</p>
+<details>
+<summary>点击查看参考答案</summary>
+<ol>
+<li><strong>性能与确定性</strong>：堆分配器算法通常复杂度不确定，且开销较大，不适合纳秒级的中断响应。</li>
+<li><strong>休眠与死锁</strong>：通用的 <code>kmalloc</code> (GFP_KERNEL) 可能会在内存不足时让当前线程休眠以等待页面回收，而在 ISR 中休眠是严厉禁止的（会导致系统死锁）。即使是 <code>GFP_ATOMIC</code> 也有失败风险。</li>
+</ol>
+</details>
+<h3 id="_2">挑战题 (深入思考)</h3>
+<p><strong>Q5: 优先级反转 (Priority Inversion)</strong>
+假你有一个高优先级的流（实时音频）和一个低优先级的流（网络日志），它们通过 <code>merge</code> 合并进入同一个处理队列。如果队列满了，且采用“尾部丢弃”策略，会发生什么？如何用 FRP 的方式重新设计以避免此问题？</p>
+<details>
+<summary>点击查看参考答案</summary>
+<p><strong>问题</strong>：低优先级的日志大量产生，填满了队列。高优先级的音频数据到达时，因为队列满被丢弃，或者排在大量日志后面等待处理（延迟过大）。这是优先级反转的一种形式。
+<strong>FRP 设计方案</strong>：</p>
+<ol>
+<li><strong>多队列合并 (Priority Merge)</strong>：不使用标准的 FIFO <code>merge</code>。实现一个 <code>priorityMerge</code> 算子，内部维护多个优先级的缓冲区。下游拉取时，总是先清空高优先级缓冲。</li>
+<li><strong>背压传播 (Selective Backpressure)</strong>：当队列将满时，向低优先级流的上游发送“暂停/丢弃”信号，但保留高优先级流的 Credit。</li>
+</ol>
+</details>
+<p><strong>Q6: 数据依赖死锁</strong>
+虑流 A 依赖流 B 的数据，流 B 依赖流 A 的数据（比如 TCP 握手确认）。在同步 FRP 实现中，这会导致无限递归。在异步实现中，如果他们共享同一个大小为 1 的线程池，会发生什么？如何打破？</p>
+<details>
+<summary>点击查看参考答案</summary>
+<p><strong>后果</strong>：死锁 (Deadlock)。线程正在处理流 A 的事件，等待流 B 的结果；但流 B 的任务在队列中排队，无法获得线程执行权，因为线程被流 A 占用了。
+<strong>解决方案</strong>：</p>
+<ol>
+<li><strong>拓扑排序</strong>：在构建期检测循环依赖并报错。</li>
+<li><strong>delay 算子</strong>：在闭环中强制插入一个 <code>delay(0)</code> 或 <code>yield</code>，将任务重新排队，允许调度器介入。</li>
+<li><strong>专用线程池</strong>：为不同的子系统（或依赖层级）分配独立的执行资源。</li>
+</ol>
+</details>
+<p><strong>Q7: 中断风暴处理</strong>
+设计一个 FRP 管道来处理网卡中断。要求：</p>
+<ol>
+<li>正常负载下，每个中断处理一个包。</li>
+<li>高负载下（中断频率 &gt; 10k/s），自动切换为“轮询模式”（Polling），每 10ms 处理一批包，屏蔽中断。</li>
+<li>负载降低后，切回中断模式。
+请描述数据流图和所需的关键算子。</li>
+</ol>
+<details>
+<summary>点击查看参考答案</summary>
+<p>这本质上是 Linux NAPI 的 FRP 化。
+<strong>流图设计</strong>：</p>
+<ol>
+<li><code>IntStream</code> (中断流) -&gt; <code>scan</code> (统计频率)。</li>
+<li><code>ModeSignal</code> (模式信号)：由频率派生。Freq &gt; Threshold ? Polling : Interrupt。</li>
+<li><code>PacketStream</code> = <code>ModeSignal</code>.<code>switchMap</code>(mode =&gt; {
+    if (mode == Interrupt) return <code>IntStream</code>.map(read_one_packet);
+    if (mode == Polling) return <code>TimerStream(10ms)</code>.map(read_batch_packets);
+    })
+<strong>关键点</strong>：<code>switchMap</code> 是核心，它能在两种上游源之间无缝切换。当切换到 Polling 时，副作用（Effect）要包含“关闭网卡硬件中断”。</li>
+</ol>
+</details>
+<p><strong>Q8: 资源清理 (RAII in Async Streams)</strong>
+在 C/Rust 等无 GC 语言中，如果一个流中途出错 (Error) 或被取消 (Unsubscribe)，如何保证流中间缓存的数据（未发送的 <code>sk_buff</code>）被正确释放？</p>
+<p><em>提示：FRP 库通常提供 <code>onDispose</code> 或 <code>using</code> 算子。</em></p>
+<details>
+<summary>点击查看参考答案</summary>
+<p>必须实现<strong>确定性的生命周期管理</strong>。</p>
+<ol>
+<li><strong>下游负责制</strong>：所有传递的数据包的所有权（Ownership）随流流动。如果算子丢弃一个包，算子负责释放。</li>
+<li><strong>Tear-down 钩子</strong>：流必须支持 <code>finally</code> 或 <code>onDispose</code> 回调。当流因任何原因终止时，框架逆向遍历订阅链，调用清理钩子。</li>
+<li><strong>Scope Guard</strong>：使用 Rust 的 <code>Drop</code> trait 或 C++ 的 RAII 对象。只要流对象本身被销毁，其持有的缓冲区自动释放。</li>
+</ol>
+</details>
+<hr />
+<h2 id="28-gotchas">2.8 常见陷阱与错误 (Gotchas)</h2>
+<ol>
+<li>
+<p><strong>The "Glitch" (瞬间状态不一致)</strong></p>
+<ul>
+<li><em>场景</em>：<code>A</code> 是基础信号。<code>B = A + 1</code>, <code>C = A * 2</code>, <code>D = B + C</code>。当 <code>A</code> 变化时，如果系统先计算 <code>B</code> 再计算 <code>D</code>，此时 <code>D</code> 使用了新的 <code>B</code> 和旧的 <code>C</code>，计算出一个瞬间的错误值，直到 <code>C</code> 更新并发 <code>D</code> 再次计算。</li>
+<li><em>内核风险</em>：如果 <code>D</code> 是内存访问权限掩码，这个瞬间的错误值可能导致内核 Panic 或安全漏洞。</li>
+<li><em>对策</em>：必须使用支持 <strong>Transactional Propagation</strong> (事务性传播) 或 <strong>Push-Pull Glitch Freedom</strong> 的 FRP 引擎。</li>
+</ul>
+</li>
+<li>
+<p><strong>Zombie Subscriptions (僵尸订阅)</strong></p>
+<ul>
+<li><em>场景</em>：一个短命的进程订阅了一个长命的系统全局事件（如 CPU 变频通知），但在进程销毁时忘记 <code>unsubscribe</code>。</li>
+<li><em>风险</em>：全局流持有已销毁进程的回调指针。下一次事件触发时，内核跳转到野指针，立即崩溃（Use-After-Free）。</li>
+<li><em>对策</em>：<strong>Subscription Handle</strong> 必须绑定到进程/对象的生命周期上，利用析构函数自动退订。</li>
+</ul>
+</li>
+<li>
+<p><strong>Hidden Blocking (隐式阻塞)</strong></p>
+<ul>
+<li><em>场景</em>：在流的 <code>map</code> 函数中调用了获取互斥锁（Mutex）的代码。</li>
+<li><em>风险</em>：FRP 的高并发性依赖于非阻塞操作。如果在流处理管道中阻塞，可能会阻塞整个调度器线程，导致所有共享该线程的流都饥饿。</li>
+<li><em>对策</em>：流算子内部只能使用 <code>TryLock</code>。如果锁不可用，应该返回一个指示“稍后重试”的状态，或者将事件重新排队，而不是休眠等待。</li>
+</ul>
+</li>
+</ol>
+            </article>
+            
+            <nav class="page-nav"><a href="chapter1.html" class="nav-link prev">← 第 1 章：为什么用 Functional Reactive Programming 重构操作系统</a><a href="chapter3.html" class="nav-link next">第 3 章：操作系统基础回顾与“可重构点”清单 →</a></nav>
+        </main>
+    </div>
+</body>
+</html>

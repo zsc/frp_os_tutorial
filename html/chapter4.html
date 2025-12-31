@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <base href="./">
+    <title>第 4 章：Reactive Kernel 架构：事件总线 + 状态存储</title>
+    <link rel="stylesheet" href="assets/style.css">
+    <link rel="stylesheet" href="assets/highlight.css">
+    <script src="assets/script.js" defer></script>
+    <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <script>
+        window.MathJax = {
+            tex: {
+                inlineMath: [['$', '$']],
+                displayMath: [['$$', '$$']],
+                processEscapes: false,
+                packages: {'[+]': ['noerrors', 'ams']}
+            },
+            options: {
+                ignoreHtmlClass: 'tex2jax_ignore',
+                processHtmlClass: 'tex2jax_process'
+            },
+            loader: {
+                load: ['[tex]/noerrors', '[tex]/ams']
+            }
+        };
+    </script>
+</head>
+<body>
+    <div class="container">
+        <nav id="sidebar" class="sidebar">
+            <div class="sidebar-header">
+                <h3>目录</h3>
+                <button id="sidebar-toggle" class="sidebar-toggle">
+                    <span></span>
+                    <span></span>
+                    <span></span>
+                </button>
+            </div>
+            <div class="sidebar-search">
+                <input type="text" id="sidebar-search-input" placeholder="搜索..." autocomplete="off">
+            </div>
+            <div id="tree-container">
+                <ul class="nav-list"><li class=""><a href="index.html">用 Functional Reactive Programming 重构操作系统</a></li><li class=""><a href="chapter1.html">第 1 章：为什么用 Functional Reactive Programming 重构操作系统</a></li><li class=""><a href="chapter2.html">第 2 章：FRP 基础与内核态实现约束</a></li><li class=""><a href="chapter3.html">第 3 章：操作系统基础回顾与“可重构点”清单</a></li><li class="active"><a href="chapter4.html">第 4 章：Reactive Kernel 架构：事件总线 + 状态存储</a></li><li class=""><a href="CLAUDE.html">Untitled</a></li></ul>
+            </div>
+        </nav>
+        
+        <main class="content">
+            <article>
+                <h1 id="4-reactive-kernel">第 4 章：Reactive Kernel 架构：事件总线 + 状态存储</h1>
+<h2 id="1">1. 开篇与目标</h2>
+<p>在传统的单体内核（Monolithic Kernel）设计中，系统状态（Process List, VFS Inodes, Page Tables）通常是作为全局变量或堆对象散落在内存中的。内核的执行路径通过函数调用（Function Call）穿针引线，直接修改这些数据。这种“共享可变状态（Shared Mutable State）”模型是内核复杂性的万恶之源：它带来了死锁、竞态条件、优先级反转，以及难以追踪的“海森堡Bug”。</p>
+<p>本章我们将推翻这一模型，建立 <strong>Reactive Kernel（反应式内核）</strong> 的核心架构。我们将内核视为一个<strong>事件溯源（Event Sourcing）</strong>系统，状态不再是“一处被修改的内存”，而是“随时间折叠的事件流结果”。</p>
+<p><strong>学习目标</strong>：</p>
+<ol>
+<li><strong>架构解耦</strong>：深入理解 <strong>Capture-Transform-Effect (CTE)</strong> 三层模型，学会如何将副作用从业务逻辑中彻底剥离。</li>
+<li><strong>数据流设计</strong>：掌握内核级<strong>事件总线</strong>的设计，重点是如何在无 GC（垃圾回收）环境下实现零拷贝和类型安全。</li>
+<li><strong>状态管理</strong>：学习使用<strong>持久化数据结构（Persistent Data Structures）</strong>实现内核对象的不可变性与版本控制。</li>
+<li><strong>并发模型</strong>：理解如何利用 <strong>Partitioning（分区）</strong>、<strong>Single Writer（单写者）</strong> 和 <strong>RCU</strong> 消除 90% 的锁。</li>
+<li><strong>运行时机制</strong>：构建一个支持抢占、背压和工作窃取的流式执行器（Executor）。</li>
+</ol>
+<hr />
+<h2 id="2">2. 核心论述</h2>
+<h3 id="21-vs">2.1 传统的“泥球” vs 反应式“流水线”</h3>
+<p>传统内核处理一个网络包通常涉及深层嵌套的函数调用：<code>driver_rx</code> -&gt; <code>netif_rx</code> -&gt; <code>ip_rcv</code> -&gt; <code>tcp_v4_rcv</code>。在这个过程中，数据包对象被多个层级就地修改（锁住 -&gt; 修改 -&gt; 解锁）。</p>
+<p>FRP 内核将此程重构为流水线：</p>
+<ul>
+<li><strong>空间换时间</strong>：状态不是被修改的，而是被新版本替换的。</li>
+<li><strong>显式数据流</strong>：层与层之间不通过函数调用传递控制权，而是通过向流（Stream）发布事件传递数据。</li>
+</ul>
+<h3 id="22-capture-transform-effect-cte">2.2 核心架构：Capture-Transform-Effect (CTE)</h3>
+<p>CTE 模型是 FRP 内核的“宪法”。任何代码如果不符合该分层，将被视为架构违规。</p>
+<h4 id="1-capture-layer">(1) Capture Layer (采集层)：物理世界的防波堤</h4>
+<p>这是内核的最外层，负责处理“脏”的硬件接口。</p>
+<ul>
+<li><strong>职责</strong>：<ul>
+<li>响应中断（Interrupt Service Routine）。</li>
+<li>读取 MMIO 寄存器或 Ring Buffer。</li>
+<li><strong>Sanitization (清洗)</strong>：将硬件特定的、无序的信号转换为内核标准的 <code>Event&lt;T&gt;</code>。</li>
+<li><strong>Time Stamping</strong>：为事件打上单调递增的时间戳（这对分布式追踪和调试至关重要）。</li>
+</ul>
+</li>
+<li><strong>约束</strong>：极简、原子上下文、禁止复杂计算。只做一件事：<code>publish(event)</code>。</li>
+</ul>
+<h4 id="2-transform-layer">(2) Transform Layer (变换层)：纯净的逻辑核心</h4>
+<p>这是内核的“大脑”。</p>
+<ul>
+<li><strong>本质</strong>：由 <strong>Pure Functions (纯函数)</strong> 组成的有向无环图（DAG）。</li>
+<li><strong>公式</strong>：<code>f(CurrentState, Event) -&gt; (NextState, EffectDescriptor)</code></li>
+<li><strong>特点</strong>：<ul>
+<li><strong>Deterministic (确定性)</strong>：给定相同的状态和事件，永远输出相同的结果。这意味着我们可以通过录制输入事件流来完美重现任何内核 Bug。</li>
+<li><strong>Isolation (隔离)</strong>：计算过程中不读取任何全局变量，只依赖输入参数。</li>
+<li><strong>Lazy (惰性)</strong>：除非有下游订阅者需要结果，否则不进行计算（可选优化）。</li>
+</ul>
+</li>
+</ul>
+<h4 id="3-effect-layer">(3) Effect Layer (落地层)：副作用的执行者</h4>
+<p>这是内核的“手脚”。</p>
+<ul>
+<li><strong>职责</strong>：解析 Transform 层输出的 <code>EffectDescriptor</code> 并执行物理操作。</li>
+<li><strong>例子</strong>：<ul>
+<li><code>Effect::WriteCR3(addr)</code> -&gt; 切换页表。</li>
+<li><code>Effect::DMAStart(dev_id, addr, len)</code> -&gt; 启动 DMA。</li>
+<li><code>Effect::Schedule(next_tid)</code> -&gt; 汇编级的上文切换。</li>
+</ul>
+</li>
+<li><strong>机制</strong>：通常实现为特殊的“汇（Sink）”算子，运行在特定的特权上下文中。</li>
+</ul>
+<div class="codehilite"><pre><span></span><code><span class="w">     </span><span class="p">[</span><span class="w"> </span><span class="n">Dirty</span><span class="w"> </span><span class="n">World</span><span class="w"> </span><span class="p">]</span><span class="w">                 </span><span class="p">[</span><span class="w"> </span><span class="n">Pure</span><span class="w"> </span><span class="n">World</span><span class="w"> </span><span class="p">]</span><span class="w">                 </span><span class="p">[</span><span class="w"> </span><span class="n">Dirty</span><span class="w"> </span><span class="n">World</span><span class="w"> </span><span class="p">]</span>
+<span class="w">   </span><span class="n">Hardware</span><span class="w"> </span><span class="n">Interrupts</span><span class="w">             </span><span class="n">Kernel</span><span class="w"> </span><span class="n">Logic</span><span class="w"> </span><span class="n">Graph</span><span class="w">               </span><span class="n">Physical</span><span class="w"> </span><span class="n">Hardware</span>
+<span class="w">           </span><span class="o">|</span><span class="w">                               </span><span class="o">|</span><span class="w">                               </span><span class="o">^</span>
+<span class="w">           </span><span class="n">v</span><span class="w">                               </span><span class="n">v</span><span class="w">                               </span><span class="o">|</span>
+<span class="w">  </span><span class="o">+------------------+</span><span class="w">           </span><span class="o">+-------------------+</span><span class="w">           </span><span class="o">+------------------+</span>
+<span class="w">  </span><span class="o">|</span><span class="w">  </span><span class="n">Capture</span><span class="w"> </span><span class="n">Layer</span><span class="w">   </span><span class="o">|</span><span class="w">           </span><span class="o">|</span><span class="w">  </span><span class="n">Transform</span><span class="w"> </span><span class="n">Layer</span><span class="w">  </span><span class="o">|</span><span class="w">           </span><span class="o">|</span><span class="w">   </span><span class="n">Effect</span><span class="w"> </span><span class="n">Layer</span><span class="w">   </span><span class="o">|</span>
+<span class="w">  </span><span class="o">|------------------|</span><span class="w"> </span><span class="n">Event</span><span class="o">&lt;</span><span class="n">T</span><span class="o">&gt;</span><span class="w">  </span><span class="o">|-------------------|</span><span class="w"> </span><span class="n">Effect</span><span class="o">&lt;</span><span class="n">T</span><span class="o">&gt;</span><span class="w"> </span><span class="o">|------------------|</span>
+<span class="w">  </span><span class="o">|</span><span class="w"> </span><span class="n">ISR</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">Event</span><span class="w">     </span><span class="o">|----------&gt;|</span><span class="w"> </span><span class="n">map</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="n">filter</span><span class="w">      </span><span class="o">|----------&gt;|</span><span class="w"> </span><span class="n">Interpreter</span><span class="w">      </span><span class="o">|</span>
+<span class="w">  </span><span class="o">|</span><span class="w"> </span><span class="n">Syscall</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">Event</span><span class="w"> </span><span class="o">|</span><span class="w">           </span><span class="o">|</span><span class="w"> </span><span class="n">scan</span><span class="w"> </span><span class="p">(</span><span class="n">State</span><span class="w"> </span><span class="n">Mgt</span><span class="p">)</span><span class="w">  </span><span class="o">|</span><span class="w">           </span><span class="o">|</span><span class="w"> </span><span class="p">(</span><span class="n">The</span><span class="w"> </span><span class="n">only</span><span class="w"> </span><span class="n">place</span><span class="w">  </span><span class="o">|</span>
+<span class="w">  </span><span class="o">+------------------+</span><span class="w">           </span><span class="o">|</span><span class="w"> </span><span class="n">combineLatest</span><span class="w">     </span><span class="o">|</span><span class="w">           </span><span class="o">|</span><span class="w">  </span><span class="n">modifies</span><span class="w"> </span><span class="n">HW</span><span class="p">)</span><span class="w">    </span><span class="o">|</span>
+<span class="w">                                 </span><span class="o">+-------------------+</span><span class="w">           </span><span class="o">+------------------+</span>
+<span class="w">                                           </span><span class="o">^</span>
+<span class="w">                                           </span><span class="o">|</span><span class="w"> </span><span class="n">Query</span><span class="w"> </span><span class="p">(</span><span class="n">RCU</span><span class="w"> </span><span class="n">Read</span><span class="p">)</span>
+<span class="w">                                   </span><span class="o">+---------------+</span>
+<span class="w">                                   </span><span class="o">|</span><span class="w"> </span><span class="n">State</span><span class="w"> </span><span class="n">Store</span><span class="w">   </span><span class="o">|</span>
+<span class="w">                                   </span><span class="o">|</span><span class="w"> </span><span class="p">(</span><span class="n">Immutable</span><span class="p">)</span><span class="w">   </span><span class="o">|</span>
+<span class="w">                                   </span><span class="o">+---------------+</span>
+</code></pre></div>
+
+<h3 id="23-the-zero-alloc-event-bus">2.3 内核事件总线 (The Zero-Alloc Event Bus)</h3>
+<p>在 Java/JS 的 FRP 实现中，事件往往意味着大量的对象分配。操作系统内核无法承受这种 GC 压力。我们的总线设计必须遵循 <strong>"Zero Dynamic Allocation in Hot Path"</strong>。</p>
+<ol>
+<li><strong>Slab Ring Buffers</strong>:<ul>
+<li>每个流（Stream）对应一个预分配的 Ring Buffer。</li>
+<li>事件对象不是 <code>new</code> 出来的，而是从 Ring Buffer 中 Claim 一个槽位（Slot），填充数据，然后 Commit。</li>
+</ul>
+</li>
+<li><strong>Move Semantics (移动语义)</strong>:<ul>
+<li>借鉴 Rust 的所有权模型。当 Event 从 Capture 层传递到 Transform 层，所有权转移。Transform 层处理后，Slot 被标记为可复用。</li>
+<li>如果需要一对多广播（Multicast），则使用引用计数（RefCounter），只有当所有订阅者都处理完毕，Slot 才释放。</li>
+</ul>
+</li>
+<li><strong>Types &amp; Routing</strong>:<ul>
+<li><strong>静态路由</strong>：内核的流拓扑在编译期或启动期固定。TCP 协议栈总是订阅 IP 协议栈的输出。这通过函数指针数组或虚表实现，无需哈希查找。</li>
+<li><strong>强类型</strong>：利用泛型（Generics）或 C++ Templates。<code>Stream&lt;PageFault&gt;</code> 和 <code>Stream&lt;KeyboardInput&gt;</code> 是完全不同的类型，编译器保证不会接错管线。</li>
+</ul>
+</li>
+</ol>
+<h3 id="24">2.4 状态存储：持久化数据结构</h3>
+<p>如何更新内核的庞大状态（如进程树）而不使用锁？答案是 <strong>Path Copying (路径复制)</strong>。</p>
+<p>假设我们需要更新进程树（红黑树）中的一个节点：</p>
+<ul>
+<li><strong>传统内核</strong>：获取 Tree Lock -&gt; 修改节点 -&gt; 释放 Lock。其他 CPU 在此期间被阻塞。</li>
+<li><strong>FRP 内核</strong>：<ol>
+<li>创建受影响节点及其所有祖先节点的副本。</li>
+<li>在副本上应用修改。</li>
+<li>新创建的根节点（New Root）代表了新的状态版本。</li>
+<li>未修改的子树与旧版本共享内存（Structural Sharing）。</li>
+</ol>
+</li>
+</ul>
+<div class="codehilite"><pre><span></span><code>   State V1 (Root)        State V2 (New Root)
+      /      \              /       \
+     A        B            A&#39;        B (Shared)
+   /   \    /   \        /   \
+  C     D  E     F      C     D&#39; (Modified)
+</code></pre></div>
+
+<p>这种机制结合 <strong>RCU (Read-Copy-Update)</strong> 提供了完美的并发特性：</p>
+<ul>
+<li><strong>写者</strong>生成 V2。</li>
+<li><strong>读者</strong>持有 V1 的 Root 指针，继续读取一致的旧数据，完全不需要锁，也不会被写者阻塞。</li>
+<li>当所有持有 V1 的读者离开后，V1 独有的节点（A, D）被回收。</li>
+</ul>
+<h3 id="25-single-writer">2.5 运行时：Single Writer 与分区调度</h3>
+<p>为了避免多个写者竞争同一个流的状态（从而需要锁），我们采用 <strong>Single Writer Principle</strong>。</p>
+<ul>
+<li><strong>State Partitioning (状态分区)</strong>：内核状态被切分。例如，每个 CPU 核心维护自己的 <code>ReadyQueue</code> 。只有该 CPU 能向该流写入（<code>scan</code> 更新）。</li>
+<li><strong>Message Passing (消息传递)</strong>：<ul>
+<li>如果 Core 0 想要唤醒 Core 1 上的进程，它<strong>不能</strong>直接锁住 Core 1 的队列并插入。</li>
+<li>Core 0 必须向 <code>Core1_Incoming_Stream</code> 发送一个 <code>RemoteWakeupEvent</code>。</li>
+<li>Core 1 的调度器在下一次循环中处理该事件，更新自己的状态。</li>
+<li>这本质上是 <strong>Actor 模型</strong> 在内核底层的应用。</li>
+</ul>
+</li>
+</ul>
+<h3 id="26-stealing-backpressure">2.6 执行模型：Stealing 与 Backpressure</h3>
+<p>内核不能像 UI 线程那样无限循环。</p>
+<ol>
+<li><strong>Executor Loop</strong>: 每个 CPU 运行一个 Executor，不断轮询高优先级的流（如中断流、实时任务流）。</li>
+<li><strong>Operators as Tasks</strong>: 复杂的算子链被拆分为微任务（Tasks）。</li>
+<li><strong>Work Stealing</strong>: 纯计算任务（如解压数据包、校验哈希）是无状态的，可以被空闲 CPU 窃取执行。但<strong>有状态任务</strong>（如更新 TCP 状态机）必须并在特定 CPU 上（Pinning）。</li>
+<li><strong>Backpressure (背压)</strong>:<ul>
+<li>当 <code>NetRxStream</code> 的处理速度跟不上网卡接收速度时，Ring Buffer 变满。</li>
+<li>系统自动反馈给 Capture 层：禁用网卡中断，切换为轮询模式（NAPI 机制的 FRP 化），直接丢弃新包，防止内核内存耗尽。</li>
+</ul>
+</li>
+</ol>
+<hr />
+<h2 id="3">3. 本章小结</h2>
+<p>本章确立了重构操作系统的“地基”。我们不再通过“修改内存”来编程，而是通过“定义变换”来编程。</p>
+<ul>
+<li><strong>架构范式</strong>：从 <code>Call(Object)</code> 转向 <code>Stream(Event)</code>。</li>
+<li><strong>Capture-Transform-Effect</strong>：强制分离副作用，确保内核核心逻辑是纯函数，可测试、可回放。</li>
+<li><strong>不可变状态</strong>：利用持久化数据结构解决“读者-写者”冲突，实现无锁读。</li>
+<li><strong>通信机制</strong>：利用零拷贝事件总线和分区单写原则，替代复杂的自旋锁和信号量。</li>
+</ul>
+<p>这种架构虽然在单次状态更新上可能比直接内存修改慢（因为有复制开销），但在高并发、多核环境下，由于消除了锁争用和缓存抖动其整体吞吐量和延迟确定性将获得显著提升。</p>
+<hr />
+<h2 id="4">4. 练习题</h2>
+<h3 id="_1">基础题</h3>
+<p><strong>Q1. 分层识别</strong>
+分析以下内核操作，将其拆解为 Capture / Transform / Effect 三个阶段：
+<em>场景：用户进程调用 <code>write()</code> 系统调用写文件。</em></p>
+<details>
+<summary>点击展开提示与答案</summary>
+<ul>
+<li><strong>Hint</strong>: 思考数据如何进入，逻辑如何判断权限和缓冲，最后谁真正去写磁盘。</li>
+<li><strong>Answer</strong>:<ul>
+<li><strong>Capture</strong>: <code>SyscallHandler</code> 捕获 <code>write</code> 调用，将参数（fd, buffer, len）封装为 <code>WriteRequestEvent</code>。</li>
+<li><strong>Transform</strong>:<ol>
+<li><strong>VFS Stream</strong>: 接收事件，根据 <code>fd</code> 查找文件对象状态。</li>
+<li><strong>Permission Operator</strong>: 检查当前进程权限与文件 ACL。</li>
+<li><strong>Buffer Logic</strong>: 更新 Page Cache 的状态（产生新的 Page Cache 版本）。</li>
+<li>输出：<code>(NewVFSState, DirtyPageEvent)</code>。</li>
+</ol>
+</li>
+<li><strong>Effect</strong>:<ol>
+<li>如果是同步写，触发 <code>DiskIO</code> 副作用。</li>
+<li>更新用户态内存（返回值）。</li>
+<li>执行 <code>iret</code> 返回用户态。</li>
+</ol>
+</li>
+</ul>
+</li>
+</ul>
+</details>
+<p><strong>Q2. 状态流设计</strong>
+设计一个检测“TCP SYN Flood 攻击”的算子链。输入是 <code>Stream&lt;TcpPacket&gt;</code>。</p>
+<details>
+<summary>点击展开提示与答案</summary>
+<ul>
+<li><strong>Hint</strong>: 需要滑动窗口（Window）或 scan 累加器。</li>
+<li><strong>Answer</strong>:</li>
+</ul>
+<div class="codehilite"><pre><span></span><code>InputStream
+  .filter(pkt -&gt; pkt.flags == SYN) // 只关注 SYN 包
+  .window(Duration.fromSeconds(1)) // 按 1 秒切分时间窗口
+  .map(window -&gt; window.count())   // 统计每秒数量
+  .filter(count -&gt; count &gt; THRESHOLD) // 阈值检测
+  .map(_ -&gt; TriggerFirewallEvent)  // 触发防御
+</code></pre></div>
+
+</details>
+<p><strong>Q3. 零拷贝理解</strong>
+在事件总线设计中，如果 Capture 层申请了内存，Transform 层处理，Effect 层发送。谁负责释放内存？</p>
+<details>
+<summary>点击展开提示与答案</summary>
+<ul>
+<li><strong>Hint</strong>: 引用计数或所有权传递。</li>
+<li><strong>Answer</strong>:
+    通常由 Effect 层在执行完副作用后放（或者减少引用计数）。如果使用 Ring Buffer，Effect 层负责调用 <code>commit/release</code> 归还 Slot 给 Capture 层复用。这构成了一个闭环的内存生命周期。</li>
+</ul>
+</details>
+<h3 id="_2">挑战题</h3>
+<p><strong>Q4. 优先级反转 (Priority Inversion)</strong>
+在 FRP 架构中，如果一个低优先级流（如磁盘日志整理）持有了状态的“写权限”（即它是单写者），而高优先级流（如实时音频）需要读取或请求更新该状态，如何避免优先级反转？</p>
+<details>
+<summary>点击展开提示与答案</summary>
+<ul>
+<li><strong>Hint</strong>: Priority Inheritance (优先级继承) 在流式系统中如何体现？</li>
+<li><strong>Answer</strong>:<ol>
+<li><strong>读取无阻塞</strong>：由于使用不可变快照，高优先级流读取状态<strong>永远不会</strong>被低优先级写者阻塞，消除了读写反转。</li>
+<li><strong>请求处理加速</strong>：如果高优先级流向低优先级流发送了 <code>MutationRequest</code>，Executor 必须能够识别该 Request 的优先级，并临时提升低优先级流处理任的优先级（Priority Inheritance via Message Metadata），使其尽快处理完该请求。</li>
+</ol>
+</li>
+</ul>
+</details>
+<p><strong>Q5. 架构演进：Module Loading</strong>
+传统内核支持 <code>insmod</code> 动态加载模块。在 FRP 内核中，如何在不停止系统的情况下，动态向 Event Graph 中插入一个新的 Operator（例如一个新的防火墙规则）？</p>
+<details>
+<summary>点击展开提示与答案</summary>
+<ul>
+<li><strong>Hint</strong>: <code>switchLatest</code> 算子或动态组合器。</li>
+<li>
+<p><strong>Answer</strong>:
+    内核中的关键路径流（如 <code>NetPacketStream</code>）不应直接硬编码订阅关系，而是订阅一个 <code>Behavior&lt;OperatorChain&gt;</code>。</p>
+<ol>
+<li><code>insmod</code> 加载新代码段。</li>
+<li>构造新的 Operator 链（Old + New）。</li>
+<li>发布一个新的 <code>OperatorChain</code> 对象到配置信号流。</li>
+<li><code>switchLatest</code> 算子原子地切换到新的处理逻辑链，后续事件将流经新代码。</li>
+</ol>
+</li>
+</ul>
+</details>
+<p><strong>Q6. 内存碎片与 Slab</strong>
+如果 Event 大小不一（有的 64B，有的 4KB），Ring Buffer 很难设计。如何解决？</p>
+<details>
+<summary>点击展开提示与答案</summary>
+<ul>
+<li><strong>Hint</strong>: 间接层（Indirection）。</li>
+<li><strong>Answer</strong>:
+    Ring Buffer 的 Slot 仅存储元数据（指针、类型、长度，固定 64 字节）。
+    真正的数据负载（Payload）分配在统一的 Slab Allocator（对象池）中。
+    Capture 层：<code>slab_alloc() -&gt; fill -&gt; put_ring()</code>
+    Effect 层：<code>get_ring() -&gt; use -&gt; slab_free()</code></li>
+</ul>
+</details>
+<hr />
+<h2 id="5-gotchas">5. 常见陷阱与错误 (Gotchas)</h2>
+<h3 id="51">5.1 陷阱：隐式依赖全局时间</h3>
+<ul>
+<li><strong>错误</strong>：在 Transform 算子中调用 <code>rdtsc()</code> 或 <code>get_time()</code> 获取当前时间。</li>
+<li><strong>后果</strong>：这使得函数不再是“纯函数”。回放测试时，由于回放速度极快，读取到的时间与录制时不一致，导致逻辑分叉（如 TCP 重传逻辑失效）。</li>
+<li><strong>修正</strong>：<strong>时间必须作为事件的一部分传入</strong>。Capture 层在产生事件时打上时间戳，或者有一个专门的 <code>TimerStream</code> 发送 <code>TickEvent(timestamp)</code>。Transform 逻辑只应根据传入的 <code>timestamp</code> 进行计算。</li>
+</ul>
+<h3 id="52-effect">5.2 陷阱：Effect 层的执行顺序</h3>
+<ul>
+<li><strong>错误</strong>：假设 <code>emit(EffectA); emit(EffectB);</code> 会导致硬件严格按 A 后 B 执行。</li>
+<li><strong>后果</strong>：编译器重排或 Effect 层的异步执行可能导致乱序。例如，先“开启中断”后“初始化设备”。</li>
+<li><strong>修正</strong>：如果存在强顺序依赖，必须将它们组合为一个复合 Effect（Transaction），或者利用 <code>flatMap</code> 等待 EffectA 完成的信号后再生成 EffectB。</li>
+</ul>
+<h3 id="53">5.3 陷阱：过度使用不可变数据的复制开销</h3>
+<ul>
+<li><strong>错误</strong>：对于如 4GB 视频缓存这样的对象，也试图用 Copy-on-Write 复制整个 buffer。</li>
+<li><strong>后果</strong>：内存带宽耗尽，性能崩溃。</li>
+<li><strong>修正</strong>：区分 <strong>Control State</strong>（控制状态，如 Metadata，应该不可变）和 <strong>Data Payload</strong>（数据负载，如视频帧，应当使用线性类型/所有权传递，原地复用）。大块数据在流中只传递句柄（Handle/Reference）。</li>
+</ul>
+<h3 id="54-event-storm">5.4 阱：Event Storm (事件风暴)</h3>
+<ul>
+<li><strong>错误</strong>：两个流互相反馈，形成无延迟的死循环。Stream A emits -&gt; Stream B triggers -&gt; Stream A emits...</li>
+<li><strong>后果</strong>：内核死锁，CPU 100% 但无响应。</li>
+<li><strong>修正</strong>：<ol>
+<li>检测环路。</li>
+<li>在反馈回路上强制引入 <code>delay</code>（至少延后一个调度周期）。</li>
+<li>设置最大递归深度限制（TTL）。</li>
+</ol>
+</li>
+</ul>
+            </article>
+            
+            <nav class="page-nav"><a href="chapter3.html" class="nav-link prev">← 第 3 章：操作系统基础回顾与“可重构点”清单</a><a href="CLAUDE.html" class="nav-link next">Untitled →</a></nav>
+        </main>
+    </div>
+</body>
+</html>
