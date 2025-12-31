@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <base href="./">
+    <title>第 5 章：时间模型：把“时间”做成一等公民 (chapter5.md)</title>
+    <link rel="stylesheet" href="assets/style.css">
+    <link rel="stylesheet" href="assets/highlight.css">
+    <script src="assets/script.js" defer></script>
+    <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <script>
+        window.MathJax = {
+            tex: {
+                inlineMath: [['$', '$']],
+                displayMath: [['$$', '$$']],
+                processEscapes: false,
+                packages: {'[+]': ['noerrors', 'ams']}
+            },
+            options: {
+                ignoreHtmlClass: 'tex2jax_ignore',
+                processHtmlClass: 'tex2jax_process'
+            },
+            loader: {
+                load: ['[tex]/noerrors', '[tex]/ams']
+            }
+        };
+    </script>
+</head>
+<body>
+    <div class="container">
+        <nav id="sidebar" class="sidebar">
+            <div class="sidebar-header">
+                <h3>目录</h3>
+                <button id="sidebar-toggle" class="sidebar-toggle">
+                    <span></span>
+                    <span></span>
+                    <span></span>
+                </button>
+            </div>
+            <div class="sidebar-search">
+                <input type="text" id="sidebar-search-input" placeholder="搜索..." autocomplete="off">
+            </div>
+            <div id="tree-container">
+                <ul class="nav-list"><li class=""><a href="index.html">用 Functional Reactive Programming 重构操作系统</a></li><li class=""><a href="chapter1.html">第 1 章：为什么用 Functional Reactive Programming 重构操作系统</a></li><li class=""><a href="chapter2.html">第 2 章：FRP 基础与内核态实现约束</a></li><li class=""><a href="chapter3.html">第 3 章：操作系统基础回顾与“可重构点”清单</a></li><li class=""><a href="chapter4.html">第 4 章：Reactive Kernel 架构：事件总线 + 状态存储</a></li><li class="active"><a href="chapter5.html">第 5 章：时间模型：把“时间”做成一等公民 (chapter5.md)</a></li><li class=""><a href="chapter6.html">第 6 章：执行模型：进程/线程/协程的流语义</a></li><li class=""><a href="chapter7.html">第 7 章：调度器：Reactive Scheduler</a></li><li class=""><a href="chapter8.html">第 8 章：内存管理：压力反馈回路与一致性</a></li><li class=""><a href="CLAUDE.html">Untitled</a></li></ul>
+            </div>
+        </nav>
+        
+        <main class="content">
+            <article>
+                <h1 id="5-chapter5md">第 5 章：时间模型：把“时间”做成一等公民 (chapter5.md)</h1>
+<h2 id="1">1. 开篇：从“心跳”到“反射”</h2>
+<p>在传统的操作系统设计教科书中，<strong>时钟中断（Tick Interrupt）</strong> 被比喻为操作系统的心跳。每隔固定的时间（例如 1ms 或 10ms），硬件强制 CPU 暂停当前工作，进入内核的中断处理程序。内核检查时间片是否用完、是否有定时器到期。这种设计虽然简单，但在现代计算环境中面临三大危机：</p>
+<ol>
+<li><strong>能效危机</strong>：即使系统空闲，CPU 也不得不每毫秒醒来一次，破坏了处理器的深度睡眠状态（C-States）。</li>
+<li><strong>精度危机</strong>：定时器的精度受限于 Tick 频。如果你需要 500us 的延迟，在 1ms 的 Tick 系统中几乎无法精准实现。</li>
+<li><strong>测试危机</strong>：时间是隐式的、不可控的外部变量。导致并发 Bug 难以复现（Flaky Tests）。</li>
+</ol>
+<p>在 <strong>Functional Reactive Programming (FRP)</strong> 重构的操作系统中，我们将彻底抛弃“周期性心跳”模型，转而采用 <strong>“反射”模型（Reactive Model）</strong>。</p>
+<p><strong>核心理念</strong>：</p>
+<blockquote>
+<p><strong>时间不是一个不断敲打 CPU 的节拍器，而是一条永单调递增的信号流（Signal）。内核仅在“必须要发生变化”的时间点（Event）才会被唤醒。</strong></p>
+</blockquote>
+<p>本章将带你实现一个 <strong>Tickless（无周期中断）</strong> 的时间子系统，构建高效的<strong>分层时间轮</strong>，并解锁<strong>虚拟时间调试</strong>这一杀手级特性。</p>
+<hr />
+<h2 id="2">2. 核心论述</h2>
+<h3 id="21-hardware-sources-as-streams">2.1 硬件源与流抽象 (Hardware Sources as Streams)</h3>
+<p>在底层硬件和 FRP 逻辑之间，我们需要一层适配层。硬件提供了原始的计数器（Counter）和比较器（Comparator）。</p>
+<h4 id="211">2.1.1 硬件现状</h4>
+<ul>
+<li><strong>TSC (Time Stamp Counter)</strong>: CPU 内部的高频计数器，精度极高（纳秒级），但在多核间可能不同步，且受变频影响（除非是 Invariant TSC）。</li>
+<li><strong>Local APIC Timer</strong>: 每个 CPU 核私有的定时器，用于产生中断。</li>
+<li><strong>RTC / HPET</strong>: 平台级时钟，精度较低但稳定，用于校准。</li>
+</ul>
+<h4 id="212-frp">2.1.2 FRP 抽象：单调时间流</h4>
+<p>我们定义一个核心数据结构 <code>TimeSource</code>，它将不完美的硬件封装为纯净的 FRP 语义。</p>
+<div class="codehilite"><pre><span></span><code><span class="c1">// 概念伪代码</span>
+<span class="k">type</span> <span class="nc">Timestamp</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kt">u64</span><span class="p">;</span><span class="w"> </span><span class="c1">// 纳秒</span>
+
+<span class="n">interface</span><span class="w"> </span><span class="n">Clock</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="c1">// 获取当前时间（Signal 语义：随观察时刻变化）</span>
+<span class="w">    </span><span class="k">fn</span> <span class="nf">now</span><span class="p">()</span><span class="w"> </span>-&gt; <span class="nc">Timestamp</span><span class="p">;</span>
+
+<span class="w">    </span><span class="c1">// 设置下一次唤醒中断（Effect 语义）</span>
+<span class="w">    </span><span class="k">fn</span> <span class="nf">set_hardware_timer</span><span class="p">(</span><span class="n">deadline</span>: <span class="nc">Timestamp</span><span class="p">);</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<p>在 FRP 图中，时间被建模为两类对象：</p>
+<ol>
+<li><strong><code>Signal&lt;MonotonicTime&gt;</code></strong>：单调递增的时间值，用于计算差值（Duration）。</li>
+<li><strong><code>Signal&lt;WallClockTime&gt;</code></strong>：墙上时间（人类时间），随 NTP 同步可能会跳变（Step change）或改变速率（Slew）。</li>
+</ol>
+<blockquote>
+<p><strong>Rule of Thumb</strong>: 内核内部逻辑（调度、超时、驱动）<strong>永远</strong>只依赖 <code>MonotonicTime</code>。只有在文件系统打时间戳或输出日志给用户看时，才采样 <code>WallClockTime</code>。</p>
+</blockquote>
+<h3 id="22-tickless">2.2 Tickless 架构：事件驱动的睡眠</h3>
+<p>传统 OS 的 <code>while(true)</code> 循环通常包含一个 <code>wait_for_interrupt()</code>。在 Tickless 架构中，关键在于如何计算 <code>next_wake_up_time</code>。</p>
+<p>在 FRP 中，所有的延时任务（Sleep、TCP Retransmit、IO Timeout）都是时间流上的节点。整个系统的“下一次唤醒时间”是所有活跃定时器截止时间的<strong>最小指（Minimum）</strong>。</p>
+<div class="codehilite"><pre><span></span><code>Stream A (TCP):      -------E1---------E2------&gt;
+Stream B (Process):  --E3-------E4-------------&gt;
+Stream C (Driver):   ---------------------E5---&gt;
+
+Merged Stream:       --E3---E1--E4-----E2-E5---&gt;
+                       ^    ^
+                       |    |
+        CPU Sleep Interval  Next Interval
+</code></pre></div>
+
+<p><strong>实现逻辑</strong></p>
+<ol>
+<li>FRP 运行时维护一个全局（或 Per-CPU）的 <code>PendingTimers</code> 集合。</li>
+<li>应用 <code>Min</code> 算子：<code>next_event = PendingTimers.min()</code>。</li>
+<li>如果 <code>next_event</code> 存在，调用硬件 <code>set_hardware_timer(next_event)</code>。</li>
+<li>CPU 执行 <code>HALT</code> 或 <code>MWAIT</code> 指令进入深睡眠。</li>
+<li>硬件计数器到达 <code>next_event</code> -&gt; 触发中断 -&gt; 唤醒 CPU -&gt; 发射 FRP 事件 -&gt; 驱动后续逻辑。</li>
+</ol>
+<h3 id="23-hierarchical-timer-wheel">2.3 数据结构：分层时间轮 (Hierarchical Timer Wheel)</h3>
+<p>当系统中有成千上万个定时器时，简单的“最小堆（Min-Heap）”或“红黑树”在频繁的插入/删除操作下性能会下降（O(log N)）。对于 OS 内核，特别是中断上下文，我们需要 O(1) 的确定性。</p>
+<p><strong>分层时间轮</strong>是处理流式时间事件的标准答案。它类似于机械水表的齿轮组。</p>
+<h4 id="231">2.3.1 结构设计</h4>
+<p>假设我们定义 4 个层级，每级覆盖不同的时间粒度：</p>
+<ol>
+<li><strong>Level 1 (TV1)</strong>: 256 个槽位，每槽代表 1ms。覆盖范围：0-255ms。</li>
+<li><strong>Level 2 (TV2)</strong>: 64 个槽位，每槽代表 256ms。覆盖范围：256ms - 16s。</li>
+<li><strong>Level 3 (TV3)</strong>: 64 个槽位，每槽代表 16s。</li>
+<li><strong>Level 4 (TV4)</strong>: ...</li>
+</ol>
+<h4 id="232-the-flow">2.3.2 运作流 (The Flow)</h4>
+<p>当一个 <code>Timer.timeout(500ms)</code> 事件被注册时：</p>
+<ol>
+<li>计算绝对截止时间：<code>deadline = now + 500ms</code>。</li>
+<li>计算差值 <code>delta = deadline - now</code>。</li>
+<li>根据 <code>delta</code> 的大小，将事件放入 TV2 的某个槽位中（因为 500ms 超过了 TV1 的范围）。</li>
+</ol>
+<p><strong>级联（Cascading）机制</strong>：
+每当时间流逝，TV1 的指针转动一圈（256ms 过去了），TV2 的当前槽位中的事件并不会立即触发，而是被<strong>降级（Migrate）</strong> 到 TV1 中。
+这就像倒计时：还剩 10 分钟时，任务在“分钟轮”；还剩 10 秒时，任务被移动到“秒轮”。</p>
+<div class="codehilite"><pre><span></span><code>   [ Level 3: Minutes ] -&gt; Points to slot 5 (Wait 5 mins)
+           |
+           v (Cascades when Level 2 completes a cycle)
+   [ Level 2: Seconds ] -&gt; Points to slot 30 (Wait 30 secs)
+           |
+           v (Cascades when Level 1 completes a cycle)
+   [ Level 1: Millis  ] -&gt; Processing current slot!
+           |
+           +--&gt; [Task List: TCP_Retransmit, Thread_Wakeup]
+</code></pre></div>
+
+<h3 id="24-virtual-time">2.4 虚拟时间 (Virtual Time)：上帝模式</h3>
+<p>FRP 架构将“获取时间”和“处理时间”解耦，使得我们可以轻易替换时间源。这对于操作系统开发是革命性的。</p>
+<h4 id="241-deterministic-testing">2.4.1 确定性测试 (Deterministic Testing)</h4>
+<p>在传统 OS 中，测试 "TCP 超时重传" 需要真的等待 1 秒钟。如果机器负载高，可能会变成 1.1 秒，导致断言失败。</p>
+<p>在 FRP Kernel 中，我们注入一个 <code>MockClock</code>：</p>
+<div class="codehilite"><pre><span></span><code><span class="c1">// 测试代码</span>
+<span class="kd">let</span><span class="w"> </span><span class="k">mut</span><span class="w"> </span><span class="n">clock</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">VirtualClock</span>::<span class="n">new</span><span class="p">(</span><span class="n">start_time</span><span class="o">=</span><span class="mi">0</span><span class="p">);</span>
+<span class="kd">let</span><span class="w"> </span><span class="n">os</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Kernel</span>::<span class="n">new</span><span class="p">(</span><span class="n">clock</span><span class="p">);</span>
+
+<span class="c1">// 注册一个 10秒后的定时器</span>
+<span class="n">os</span><span class="p">.</span><span class="n">scheduler</span><span class="p">.</span><span class="n">schedule_task</span><span class="p">(</span><span class="mi">10_000</span><span class="p">,</span><span class="w"> </span><span class="n">task_callback</span><span class="p">);</span>
+
+<span class="c1">// 瞬间快进时间！</span>
+<span class="n">clock</span><span class="p">.</span><span class="n">advance</span><span class="p">(</span><span class="mi">10_000</span><span class="p">);</span><span class="w"> </span>
+
+<span class="c1">// 断言：任务立即被执行了，物理时间只过了 1微秒。</span>
+<span class="fm">assert!</span><span class="p">(</span><span class="n">task_callback</span><span class="p">.</span><span class="n">is_executed</span><span class="p">());</span>
+</code></pre></div>
+
+<h4 id="242-time-travel-debugging">2.4.2 调试与回放 (Time Travel Debugging)</h4>
+<p>如果我们将线上系统所有外部输入（网络包、键盘）连同<strong>发生时的逻辑时间戳</strong>记录下来。我们就可以在离线环境中，通过 <code>VirtualClock</code> 按相同的时间间隔重放这些事件。无论我们在什么性能的机器上重放，内核的内部状态变化顺序将是<strong>完全一致</strong>的。</p>
+<h3 id="25-slack-coalescing">2.5 功耗优化：松弛与合并 (Slack &amp; Coalescing)</h3>
+<p>极致的省电不是“快速处理”，而是“尽量不醒”。
+如果此时有三个定时器：</p>
+<ol>
+<li>App A: 20ms 后刷新 UI</li>
+<li>App B: 21ms 后检查邮件</li>
+<li>Kernel: 19ms 后回收内存</li>
+</ol>
+<p>如果精确触发，CPU 将在 19ms, 20ms, 21ms 醒来三次。</p>
+<p>FRP 引入 <strong>带松弛度的订阅 (Sub with Slack)</strong>：
+<code>Stream.timeout(deadline: 20ms, slack: 5ms)</code>
+意味着：在 <code>[20ms, 25ms]</code> 区间内任何时刻触发都可以。</p>
+<p><strong>算法：范围求交 (Range Intersection)</strong>
+内核调度器在计算 <code>next_wake_up_time</code> 时，会遍历最近的一组定时器，计算它们的 <strong>重叠区间 (Overlap Window)</strong>。</p>
+<ul>
+<li>Timer A: [20, 25]</li>
+<li>Timer B: [21, 26]</li>
+<li>Timer C: [19, 29]</li>
+</ul>
+<p><strong>交集</strong>：<code>[21, 25]</code>。
+<strong>决策</strong>：将硬件唤醒时间设为 <strong>21ms</strong>。
+<strong>结果</strong>：CPU 睡 21ms，醒来一次性处理 A, B, C 三个任务。</p>
+<hr />
+<h2 id="3">3. 本章小结</h2>
+<ol>
+<li><strong>抽象</strong>：物理硬件是易变的源（Source），FRP 将其规范化为 <code>Signal&lt;Monotonic&gt;</code> 和 <code>Signal&lt;WallClock&gt;</code>。</li>
+<li><strong>Tickless</strong>：系统默认处于休眠状态。下一次唤醒时刻由所有活跃流的 <code>Deadline</code> 的最小值决定。</li>
+<li><strong>时间轮</strong>：使用分层时间轮（Hierarchical Timer Wheel）实现 O(1) 的定时器插入和触发，解决海量并发流的性能问题。</li>
+<li><strong>虚拟化</strong>：通过抽象时钟接口，实现“虚拟时间”，从而达成操作系统级别的确定性测试和秒级模拟 24 小时运行。</li>
+<li><strong>合并</strong>：利用 FRP 的 <code>Slack</code> 属性，计算时间窗口的交集，合并唤醒事件，最大化 CPU 的深睡眠时间。</li>
+</ol>
+<hr />
+<h2 id="4">4. 练习题</h2>
+<h3 id="_1">基础题</h3>
+<p><strong>Q1. 周期性流的构建</strong>
+在内核中，我们通常只有 <code>set_oneshot_timer</code>（单次触发）的底层能力。请描述如何利用 <code>map</code> 或 <code>flatMap</code> 等算子，将单次定时器转换为一个无限的周期性节拍流 <code>Stream&lt;Tick&gt;</code>？</p>
+<details>
+<summary>点击查看参考思路</summary>
+<p><strong>提示</strong>：这类似于递归调用。
+<strong>思路</strong>：</p>
+<ol>
+<li>定义一个函数 <code>make_periodic(interval)</code>。</li>
+<li>该函数创建一个 <code>Timer.wait(interval)</code> 的流。</li>
+<li>当该流触发事件时（emit），在回调中再次调用 <code>make_periodic(interval)</code> 并将其输出流与当前流合并（或连接）。</li>
+<li><strong>注意</strong>：为了防止递归爆栈，在实现上通常是“尾递归”优化，或者简单地在处理完当前事件后，向时间轮重新注册一个新的 Deadline = Previous_Deadline + Interval 的事件。</li>
+</ol>
+</details>
+<p><strong>Q2. 漂移计算</strong>
+假设硬件时钟频率并不完美。我们通过 NTP 获取了准确的外部时间。请设计一个 FRP 算子，输入是 <code>Stream&lt;NtpPacket&gt;</code> 和 <code>Signal&lt;LocalTime&gt;</code>输出是 <code>Signal&lt;DriftRate&gt;</code>（漂移率）。</p>
+<details>
+<summary>点击查看参考思路</summary>
+<p><strong>提示</strong>：观察者模式与 PID 控制。
+<strong>思路</strong>：</p>
+<ol>
+<li>每当 <code>NtpPacket</code> 到达，采样当前的 <code>LocalTime</code>。</li>
+<li>计算误差 <code>Offset = NtpTime - LocalTime</code>。</li>
+<li>将一系列 <code>(LocalTime, Offset)</code> 点对存入滑动窗口。</li>
+<li>通过线性回归或简单的差分计算斜率变化，得出 <code>DriftRate</code>。</li>
+<li>这个 <code>Signal&lt;DriftRate&gt;</code> 可以被反馈到时钟源中，用于动态修正 <code>LocalTime</code> 的逻辑读数（频率补偿）。</li>
+</ol>
+</details>
+<p><strong>Q3. 时间轮层级选择</strong>
+设计一个支持最大 24 小时延迟、精度为 1ms 的时间轮。如果每级时间轮使用 6 位的位图（64 个槽），你需要多少层级？</p>
+<details>
+<summary>点击查看参考思路</summary>
+<p><strong>提示</strong>：$64^n$。
+<strong>思路</strong>：</p>
+<ul>
+<li>1 层：64ms</li>
+<li>2 层：$64 \times 64 = 4,096ms \approx 4s$</li>
+<li>3 层：$4,096 \times 64 = 262,144ms \approx 262s \approx 4.3 mins$</li>
+<li>4 层：$262,144 \times 64 \approx 16,777s \approx 4.6 hours$</li>
+<li>5 层：$16,777 \times 64 \approx 298 hours &gt; 24 hours$</li>
+<li><strong>答案</strong>：需要 5 层级。或者调整每层的槽位数量（比如第一层用 8bit 256槽）。</li>
+</ul>
+</details>
+<h3 id="_2">挑战题</h3>
+<p><strong>Q4. 设计“防饿死”的时间合并算法</strong>
+为了省电，我们使用 Slack 合并了很多定时器。但如果有一个低优先级的定时器 A (Slack=100ms) 一直试图“搭便车”，但总是没有合适的其他事件发生，导致它一直被推迟。
+请修改 2.5 节的算法，保证每个定时器最晚在 <code>Deadline + Slack</code> 时刻<strong>必须</strong>被触发。</p>
+<details>
+<summary>点击查看参考思路</summary>
+<p><strong>提示</strong>：硬截止时间（Hard Deadline）。
+<strong>思路</strong>：</p>
+<ol>
+<li>每个定时器维护两个时间：<code>Earliest_Wakeup</code> (T) 和 <code>Latest_Wakeup</code> (T + Slack)。</li>
+<li>调度器不仅仅寻找交集，还要维护全局的 <code>Absolute_Deadline</code> = <code>Min(All Timers' Latest_Wakeup)</code>。</li>
+<li>如果通过交集计算出的合并时间点 $T_{merge} &gt; Absolute_Deadline$，则必须强制在 <code>Absolute_Deadline</code> 唤醒。</li>
+<li>这样保证了没有任何任务会因为过度优化的合并而违背其最大延迟承诺。</li>
+</ol>
+</details>
+<p><strong>Q5. 虚拟时间与多核并发</strong>
+在单核模拟中，虚拟时间是完美的。但在模拟多核系统时（例如模拟 4 个 CPU），每个 CPU 都有自己的事件循环。如果 CPU 0 推进了虚拟时间到 T=100，而 CPU 1 还在处理 T=90 的事件，会发生因果违背（Causality Violation）。
+请提出一种协调机制，使得多核模拟依然是确定性的。</p>
+<details>
+<summary>点击查看参考思路</summary>
+<p><strong>提示</strong>：全局屏障（Global Barrier）或保守推进。
+<strong>思路</strong>：</p>
+<ul>
+<li><strong>量子同步（Quantum Synchronization）</strong>：将虚拟时间切分为极小的片（例如 1000 个指令周期）。</li>
+<li>所有核心必须同步执行完当前的量子，到达屏障（Barrier），然后全局协调器决定下一个量子允许推进的时间步长。</li>
+<li>或者采用 <strong>离散事件模拟（DES）</strong> 的思路：所有核共享一个全局事件优先队列。只有拿到队列头部的核才能推进时间，执行完后释放锁。这会将并行执行串行化，但保证了绝对的确定性。</li>
+</ul>
+</details>
+<p><strong>Q6. 实时性监控流 (Real-time Monitor)</strong>
+在 RTOS 中，我们要检测 "Deadline Miss"。请构思一个 FRP 结构，它包裹一个定时任务流，能够自动检测该任务是否在规定时间内完成，如果没有，自动发射一个 <code>ErrorEvent</code> 到监控流，而不影响主逻辑。</p>
+<details>
+<summary>点击查看参考思路</summary>
+<p><strong>提示</strong>：<code>race</code> 或 <code>takeUntil</code> 算子。
+<strong>思路</strong>：</p>
+<ol>
+<li>输入流：<code>TaskStream</code> (任务开始信号)。</li>
+<li>对于每个任务事件 $E$，派生两个流：<ul>
+<li>流 A：执行任务本身，完成后发射 <code>Success</code>。</li>
+<li>流 B：<code>Timer.wait(Deadline)</code>，触发后发射 <code>Timeout</code>。</li>
+</ul>
+</li>
+<li>使用 <code>Stream.race(A, B)</code>（竞争算子）。</li>
+<li>如果 B 赢了（先发生），说明 A 超时，发射报警。</li>
+<li>在内核态，可以由一个高优先级的 Watchdog 线程订阅所有关键任务的 Deadline 流来实现。</li>
+</ol>
+</details>
+<hr />
+<h2 id="5-gotchas">5. 常见陷阱与错误 (Gotchas)</h2>
+<h3 id="51-duration-instant">5.1 混淆 <code>Duration</code> 和 <code>Instant</code></h3>
+<ul>
+<li><strong>错误</strong>：<code>next_time = now + 100</code> (假设单位是 ticks)。</li>
+<li><strong>FRP 语义</strong>：<code>Instant</code> 是绝对时间点，<code>Duration</code> 是时间段。混用会导致不可移植代码。</li>
+<li><strong>修正</strong>：在强类型语言（如 Rust）中，使用 <code>Instant + Duration -&gt; Instant</code>。严禁 <code>u64 + u64</code>。</li>
+</ul>
+<h3 id="52-the-blocking-callback">5.2 回调地狱与阻塞 (The Blocking Callback)</h3>
+<ul>
+<li><strong>场景</strong>：你在一个 <code>Timer.interval(10ms).subscribe(callback)</code> 的回调中，写了 <code>File.read_sync()</code>。</li>
+<li><strong>后果</strong>：回调是在中断处理流程或调度器的关键路径中执行的。你的 10ms 定时器不仅卡住了自己，还卡住了整个时间轮的转动，导致系统时间“冻结”。</li>
+<li><strong>Rule of Thumb</strong>：时间流的回调必须是 <strong>Non-blocking</strong> 的。如果需要做耗时操作，请在回调中仅仅 <code>emit</code> 一个事到 <code>WorkQueue</code>，让工作线程去处理。</li>
+</ul>
+<h3 id="53-32-the-y2038-problem-applied-to-uptime">5.3 32位溢出 (The Y2038 Problem applied to Uptime)</h3>
+<ul>
+<li><strong>错误</strong>：使用 <code>u32</code> 存储毫秒级系统启动时间。</li>
+<li><strong>后果</strong>：$2^{32}$ 毫秒 $\approx 49.7$ 天。系统运行 50 天后，时间回绕归零。依赖 <code>now &gt; deadline</code> 的逻辑会瞬间失效，导致所有定时器立即触发或永远不触发。</li>
+<li><strong>建议</strong>：内核内部始终使用 <strong>u64</strong> 存储纳秒。哪怕机器能运行 500 年也够用。</li>
+</ul>
+<h3 id="54-thundering-herd">5.4 惊群效应 (Thundering Herd)</h3>
+<ul>
+<li><strong>场景</strong>：设置了 1000 个定时器，都是 "1秒后超时"。</li>
+<li><strong>现象</strong>：1秒钟后，时间轮的同一个槽位倾泻出 1000 个任务。CPU 瞬间利用率飙升至 100%，引发调度延迟抖动。</li>
+<li><strong>FRP 解法</strong>：在注册定时器时，引入 <strong>Jitter（抖动）</strong> 算子。<ul>
+<li><code>Timer.wait(1000ms)</code> -&gt; <code>Timer.wait(1000ms + random(-50, 50)ms)</code>。</li>
+<li>将负载在时间轴上平摊。</li>
+</ul>
+</li>
+</ul>
+<h3 id="55">5.5 错误的时间源</h3>
+<ul>
+<li><strong>错误</strong>：在 TCP 超时计算中使了 <code>WallClock</code>。</li>
+<li><strong>场景</strong>：用户觉得时间不对，把系统时间往回拨了 1 小时。</li>
+<li><strong>后果</strong>：<code>deadline = now + 1min</code>。现在 <code>now</code> 变小了，<code>deadline</code> 变成了未来 1 小时 1 分钟。TCP 连接看似“死锁”了，迟迟不重传。</li>
+<li><strong>铭记</strong>：内部逻辑永远只用 <code>Monotonic Clock</code>。</li>
+</ul>
+            </article>
+            
+            <nav class="page-nav"><a href="chapter4.html" class="nav-link prev">← 第 4 章：Reactive Kernel 架构：事件总线 + 状态存储</a><a href="chapter6.html" class="nav-link next">第 6 章：执行模型：进程/线程/协程的流语义 →</a></nav>
+        </main>
+    </div>
+</body>
+</html>

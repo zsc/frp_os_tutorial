@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <base href="./">
+    <title>第 6 章：执行模型：进程/线程/协程的流语义</title>
+    <link rel="stylesheet" href="assets/style.css">
+    <link rel="stylesheet" href="assets/highlight.css">
+    <script src="assets/script.js" defer></script>
+    <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <script>
+        window.MathJax = {
+            tex: {
+                inlineMath: [['$', '$']],
+                displayMath: [['$$', '$$']],
+                processEscapes: false,
+                packages: {'[+]': ['noerrors', 'ams']}
+            },
+            options: {
+                ignoreHtmlClass: 'tex2jax_ignore',
+                processHtmlClass: 'tex2jax_process'
+            },
+            loader: {
+                load: ['[tex]/noerrors', '[tex]/ams']
+            }
+        };
+    </script>
+</head>
+<body>
+    <div class="container">
+        <nav id="sidebar" class="sidebar">
+            <div class="sidebar-header">
+                <h3>目录</h3>
+                <button id="sidebar-toggle" class="sidebar-toggle">
+                    <span></span>
+                    <span></span>
+                    <span></span>
+                </button>
+            </div>
+            <div class="sidebar-search">
+                <input type="text" id="sidebar-search-input" placeholder="搜索..." autocomplete="off">
+            </div>
+            <div id="tree-container">
+                <ul class="nav-list"><li class=""><a href="index.html">用 Functional Reactive Programming 重构操作系统</a></li><li class=""><a href="chapter1.html">第 1 章：为什么用 Functional Reactive Programming 重构操作系统</a></li><li class=""><a href="chapter2.html">第 2 章：FRP 基础与内核态实现约束</a></li><li class=""><a href="chapter3.html">第 3 章：操作系统基础回顾与“可重构点”清单</a></li><li class=""><a href="chapter4.html">第 4 章：Reactive Kernel 架构：事件总线 + 状态存储</a></li><li class=""><a href="chapter5.html">第 5 章：时间模型：把“时间”做成一等公民 (chapter5.md)</a></li><li class="active"><a href="chapter6.html">第 6 章：执行模型：进程/线程/协程的流语义</a></li><li class=""><a href="chapter7.html">第 7 章：调度器：Reactive Scheduler</a></li><li class=""><a href="chapter8.html">第 8 章：内存管理：压力反馈回路与一致性</a></li><li class=""><a href="CLAUDE.html">Untitled</a></li></ul>
+            </div>
+        </nav>
+        
+        <main class="content">
+            <article>
+                <h1 id="6">第 6 章：执行模型：进程/线程/协程的流语义</h1>
+<h2 id="1">1. 开篇：从“对象”到“事件流”</h2>
+<p>在 Linux 或 Windows 内核中，进程（Process）和线程（Thread）是巨大的结构体（Blob of State）。当发生系统调用或中断时，内核代码会直接修改这些结构体中的字段（例如 <code>current-&gt;state = TASK_INTERRUPTIBLE</code>）。这种“原地修改（In-place Mutation）”的设计是并发错误、竞态条件和难以调试的“幽灵状态”的温床。</p>
+<p><strong>本章的核心变革</strong>：
+我们不再将执行体视为一个静态的<strong>对象（Object）</strong>，而是将其视为一个<strong>流（Stream）</strong>。</p>
+<ul>
+<li><strong>静态视角</strong>：线程是一个放在内存里的盒子，我们要不断去修改盒子里面的数据。</li>
+<li><strong>FRP 视角</strong>：线程是一个函数 $S_{t+1} = f(S_t, Event)$。它是一系列状态随时间展开的序列。</li>
+</ul>
+<p><strong>学习目标</strong>：</p>
+<ol>
+<li>理解如何用 <code>Signal</code>（连续信号）建模进程的资源视图（内存、权限）。</li>
+<li>掌握用 <code>Stream</code>（离散事件流）建模线程的生命周期与状态机。</li>
+<li>学习用 <strong>Effect System</strong>（副作用系统）替代传统的“阻塞（Blocking）”，在内核中实现原生的协程（Coroutine）语义。</li>
+<li>利用 <strong>结构化并发（Structured Concurrency）</strong> 彻底解决僵尸进程和资源泄漏问题。</li>
+</ol>
+<hr />
+<h2 id="2">2. 核心概念论述</h2>
+<h3 id="21-process-as-a-context-signal">2.1 进程：资源视图的连续信号 (Process as a Context Signal)</h3>
+<p>在 FRP 架构中，进程本身并不执行代码，它是<strong>线程运行的上下文环境（Context）</strong>。这个环境包含页表（VSpace）、文件描述符表（FD Table）、权限凭证（Credentials）等。</p>
+<p>在传统内核中，<code>setuid()</code> 是一个瞬间动作，修改了当前结构体。
+在 FRP 内核中，进程被建模为一个 <code>Behavior&lt;ProcessContext&gt;</code> 或 <code>Signal&lt;ProcessContext&gt;</code>。这意味着“进程”在任何时间点都有一个确定的值，而且当这个值变化时，会自动推送到所有依赖它的观察者（即运行在其中的线程）。</p>
+<h4 id="_1">资源状态模型</h4>
+<div class="codehilite"><pre><span></span><code><span class="k">[ Signal: Process P1 ]</span>
+<span class="w">      </span><span class="na">|</span>
+<span class="w">      </span><span class="na">+--- t0</span><span class="o">:</span><span class="w"> </span><span class="s">{ uid: 0,    mem_usage: 4MB,  files: [0,1,2] }  &lt;-- 初始状态</span>
+<span class="w">      </span><span class="na">|</span>
+<span class="w">      </span><span class="na">+--- t1</span><span class="o">:</span><span class="w"> </span><span class="s">{ uid: 1000, mem_usage: 4MB,  files: [0,1,2] }  &lt;-- setuid() 触发更新</span>
+<span class="w">      </span><span class="na">|</span>
+<span class="w">      </span><span class="na">+--- t2</span><span class="o">:</span><span class="w"> </span><span class="s">{ uid: 1000, mem_usage: 12MB, files: [0,1,2] }  &lt;-- 缺页处理后更新</span>
+<span class="w">      </span><span class="na">|</span>
+<span class="w">      </span><span class="na">v</span>
+<span class="w">   </span><span class="na">(下游的所有线程自动感知到上下文变化)</span>
+</code></pre></div>
+
+<p><strong>Rule-of-Thumb 6.1</strong>：<strong>上下文不可变性</strong>。<code>ProcessContext</code> 结构体本身应该是不可变的（Immutable）。每次修改（如申请内存），都会生成一个新的 <code>ProcessContext</code> 实例并通过信号发布出去。这使得无锁读取（Lock-free Reader）变得微不足道——线程总是持有某一时刻的有效快照。</p>
+<h3 id="22-thread-as-a-state-stream">2.2 线程：由事件驱动的状态机流 (Thread as a State Stream)</h3>
+<p>线程是调度的原子单位。在 FRP 中，线程被建模为一个<strong>状态流（Stream of States）</strong>。</p>
+<h4 id="_2">输入与变换</h4>
+<p>线程的演进由外部事件驱动。我们可以定义线程流的核心公式为：
+$$ \text{ThreadStream} = \text{InputEvents} \xrightarrow{\text{scan}} \text{ThreadState} $$</p>
+<ul>
+<li><strong>InputEvents (输入源)</strong>:<ol>
+<li><code>Syscall</code>: 用户态发起的主动请求。</li>
+<li><code>Interrupt/Fault</code>: 硬件产生的被动事件（时钟、缺页）。</li>
+<li><code>Wakeup</code>: 其他流发来的通知（如 I/O 完成）。</li>
+</ol>
+</li>
+<li><strong>ThreadState (状态快照)</strong>:
+    包含 CPU 寄存器上下文、当前调度状态（Running/Ready/Blocked）、阻塞原因等。</li>
+</ul>
+<h4 id="_3">状态流转换图</h4>
+<div class="codehilite"><pre><span></span><code><span class="nl">Events</span><span class="p">:</span><span class="w">      </span><span class="o">[</span><span class="n">Start</span><span class="o">]</span><span class="w">      </span><span class="o">[</span><span class="n">Syscall:Read</span><span class="o">]</span><span class="w">     </span><span class="o">[</span><span class="n">DiskIRQ</span><span class="o">]</span><span class="w">     </span><span class="o">[</span><span class="n">TimeSlice</span><span class="o">]</span>
+<span class="w">                </span><span class="o">|</span><span class="w">               </span><span class="o">|</span><span class="w">                </span><span class="o">|</span><span class="w">              </span><span class="o">|</span>
+<span class="w">                </span><span class="n">v</span><span class="w">               </span><span class="n">v</span><span class="w">                </span><span class="n">v</span><span class="w">              </span><span class="n">v</span>
+<span class="n">Transformation</span><span class="w"> </span><span class="p">(</span><span class="n">Pure</span><span class="w"> </span><span class="k">Function</span><span class="w"> </span><span class="nl">f</span><span class="p">:</span><span class="w"> </span><span class="p">(</span><span class="k">State</span><span class="p">,</span><span class="w"> </span><span class="n">Event</span><span class="p">)</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="k">State</span><span class="p">)</span>
+<span class="w">                </span><span class="o">|</span><span class="w">               </span><span class="o">|</span><span class="w">                </span><span class="o">|</span><span class="w">              </span><span class="o">|</span>
+<span class="w">                </span><span class="n">v</span><span class="w">               </span><span class="n">v</span><span class="w">                </span><span class="n">v</span><span class="w">              </span><span class="n">v</span>
+<span class="nl">Stream</span><span class="p">:</span><span class="w">      </span><span class="o">[</span><span class="n">Ready</span><span class="o">]</span><span class="w"> </span><span class="c1">---&gt; [Blocked(IO)] ---&gt; [Ready] ---&gt; [Running] ...</span>
+</code></pre></div>
+
+<p>这种设计的最大优势是<strong>可回放性</strong>。如果记录了 <code>InputEvents</code> 流，我们可以在任何时候重放整个线程的执行历史，复现任何诡异的 Bug。</p>
+<h3 id="23-effect">2.3 拒绝阻塞：基于 Effect 的内核协程</h3>
+<p><strong>关键原则</strong>：在 Reactive Kernel 中，内核线程<strong>永远不允许阻塞</strong>（Block）。
+传统的 <code>sleep()</code> 或 <code>mutex_lock()</code> 会挂起当前的执行栈，这在基于流的系统中是灾难性的，因为它会阻塞事件传播的管线。</p>
+<p>我们使用 <strong>Effect System</strong> 和 <strong>Continuations</strong> 来模拟阻塞行为：</p>
+<ol>
+<li><strong>发起请求</strong>：当线程需要等待（如等待磁盘读取）时，它<strong>不等待</strong>，而是发出一个 <code>Effect</code> 对象（例如 <code>Effect::IoWait(disk_id, sector)</code>）。</li>
+<li><strong>挂起</strong>：发出 Effect 后，变换函数返回一个新的状态 <code>ThreadState::Blocked</code>，并附带这个 Effect。</li>
+<li><strong>调度器接管</strong>：系统的 <code>GlobalScheduler</code> 订阅了所有线程流。看到 <code>Blocked</code> 状态和 <code>IoWait</code> Effect 后，它将该线程移出运行队列，并将一个“唤醒触发器”注册到磁盘驱动的完成流上。</li>
+<li><strong>恢复</strong>：当磁盘驱动发出 <code>CompletionEvent</code>，调度器将其注入回该线程的 <code>InputEvents</code> 流中。线程的 <code>scan</code> 函数收到唤醒事件，将状态变回 <code>Ready</code>。</li>
+</ol>
+<p>这在本质上将操作系统内核变成了一个<strong>巨大的异步运行时（Async Runtime）</strong>，每个系统调用处理都是一个协程步进。</p>
+<h3 id="24-structured-concurrency">2.4 结构化并发 (Structured Concurrency)</h3>
+<p>传统 OS 中，父进程创建子进程后，二者除了 PID 关系外往往是松散耦合的。如果父进程崩溃，子进程可能变成孤儿或僵尸。</p>
+<p>FRP OS 引入<strong>结构化生命周期</strong>：</p>
+<ul>
+<li><strong>父子关系即流的嵌套</strong>：子进程流是由父进程流通过 <code>flatMap</code> 或类似算子派生出来的。</li>
+<li><strong>生命周期绑定</strong>：</li>
+<li>使用 <code>takeUntil(parent.terminationSignal)</code> 算子。</li>
+<li>当父流发出终止信号（或发生错误）时，该算子自动切断子流的订阅。</li>
+<li>触发子流的 <code>finalize</code> 清理逻辑（回收页表、关闭句柄）。</li>
+</ul>
+<p><strong>这意味着</strong>：只要父进程死了，整个进程树（Process Tree）会自动、递归地、确定性地被清理。不存在“忘记 wait 子进程”导致僵尸进程的问题，因为资源回收是流生命周期结束的固有副作用。</p>
+<h3 id="25-unified-signals">2.5 统一的信号处理 (Unified Signals)</h3>
+<p>POSIX 信号（SIGINT, SIGKILL）在传统内核中实现非常丑陋，需要在从内核态返回用户态的边界处进行“劫持”。</p>
+<p>在 FRP 中，POSIX 信号只是另一种<strong>输入事件</strong>。</p>
+<div class="codehilite"><pre><span></span><code><span class="c1">-- 伪代码描述</span>
+<span class="kt">ThreadInput</span><span class="w"> </span><span class="ow">=</span><span class="w"> </span><span class="n">merge</span><span class="p">(</span>
+<span class="w">    </span><span class="kt">HardwareInterrupts</span><span class="p">,</span><span class="w"> </span><span class="c1">-- 时钟、缺页</span>
+<span class="w">    </span><span class="kt">SyscallEvents</span><span class="p">,</span><span class="w">      </span><span class="c1">-- 主动调用</span>
+<span class="w">    </span><span class="kt">PosixSignals</span><span class="w">        </span><span class="c1">-- kill() 发出的信号</span>
+<span class="p">)</span>
+</code></pre></div>
+
+<p>线程的 <code>scan</code> 函数处理逻辑如下：</p>
+<ul>
+<li>如果收到 <code>SyscallEvent</code> -&gt; 执行业务逻辑。</li>
+<li>如果收到 <code>PosixSignal(SIGKILL)</code> -&gt; 立即转换状态为 <code>Terminated</code>。</li>
+<li>如果收到 <code>PosixSignal(SIGSTOP)</code> -&gt; 转换状态为 <code>Stopped</code>。</li>
+</ul>
+<p>这种统一消除了“信号处理竞态”的大部分复杂性。</p>
+<hr />
+<h2 id="3">3. 本章小结</h2>
+<ul>
+<li><strong>进程即信号 (Signal)</strong>：进程是随时间变化的资源上下文（Context）的不可变快照序列。</li>
+<li><strong>线程即流 (Stream)</strong>：线程是由外部事件（中断、系统调用）驱动的状态机。状态转换是纯函数。</li>
+<li><strong>Effect 取代阻塞</strong>：内核通过返回 Effect 对象来描述“我想做什么”，而不是直接阻塞去“做这件事”。这是反应式内核高并发的基础。</li>
+<li><strong>生命周期绑定</strong>：利用流的组合算子（如 <code>takeUntil</code>）实现结构化并发，自动管理进程树的资源回收。</li>
+<li><strong>确定性</strong>：状态 $S_{n+1}$ 仅取决于 $S_n$ 和事件 $E_n$，使得系统天然具备可测试性和可回放性。</li>
+</ul>
+<hr />
+<h2 id="4">4. 练习题</h2>
+<h3 id="_4">基础题 (熟悉模型)</h3>
+<p><strong>练习 6.1：状态机转换逻辑</strong>
+设计一个纯函数 <code>next_state(current: ThreadState, event: InputEvent) -&gt; (ThreadState, Option&lt;Effect&gt;)</code>。
+请处理以下场景：</p>
+<ol>
+<li>当前是 <code>Running</code>，收到 <code>TimerTick</code>（时间片耗尽）。</li>
+<li>当前是 <code>Running</code>，收到 <code>Syscall(Sleep, 100ms)</code>。</li>
+<li>当前是 <code>Blocked(WaitingTimer)</code>，收到 <code>TimerExpiry</code>。</li>
+</ol>
+<details>
+<summary>点击查看提示</summary>
+<p>注意区分状态转换和产生的副作用。Sleep 调用不仅改变状态，还产生一个需要调度器处理的 Effect。</p>
+</details>
+<details>
+<summary>点击查看参考答案</summary>
+<div class="codehilite"><pre><span></span><code><span class="c1">// 伪代码逻辑</span>
+<span class="k">fn</span> <span class="nf">next_state</span><span class="p">(</span><span class="n">current</span><span class="p">,</span><span class="w"> </span><span class="n">event</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">  </span><span class="k">match</span><span class="w"> </span><span class="p">(</span><span class="n">current</span><span class="p">.</span><span class="n">status</span><span class="p">,</span><span class="w"> </span><span class="n">event</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="p">(</span><span class="n">Running</span><span class="p">,</span><span class="w"> </span><span class="n">TimerTick</span><span class="p">)</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="p">{</span>
+<span class="w">      </span><span class="c1">// 被抢占，无副作用，只是放回就绪队列</span>
+<span class="w">      </span><span class="p">(</span><span class="n">ThreadState</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">status</span>: <span class="nc">Ready</span><span class="p">,</span><span class="w"> </span><span class="o">..</span><span class="n">current</span><span class="w"> </span><span class="p">},</span><span class="w"> </span><span class="nb">None</span><span class="p">)</span>
+<span class="w">    </span><span class="p">},</span>
+<span class="w">    </span><span class="p">(</span><span class="n">Running</span><span class="p">,</span><span class="w"> </span><span class="n">Syscall</span><span class="p">(</span><span class="n">Sleep</span><span class="p">,</span><span class="w"> </span><span class="n">duration</span><span class="p">))</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="p">{</span>
+<span class="w">      </span><span class="c1">// 主动阻塞，发出副作用</span>
+<span class="w">      </span><span class="kd">let</span><span class="w"> </span><span class="n">effect</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Effect</span>::<span class="n">SetTimer</span><span class="p">(</span><span class="n">duration</span><span class="p">);</span>
+<span class="w">      </span><span class="p">(</span><span class="n">ThreadState</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">status</span>: <span class="nc">Blocked</span><span class="p">,</span><span class="w"> </span><span class="o">..</span><span class="n">current</span><span class="w"> </span><span class="p">},</span><span class="w"> </span><span class="nb">Some</span><span class="p">(</span><span class="n">effect</span><span class="p">))</span>
+<span class="w">    </span><span class="p">},</span>
+<span class="w">    </span><span class="p">(</span><span class="n">Blocked</span><span class="p">(</span><span class="n">_</span><span class="p">),</span><span class="w"> </span><span class="n">TimerExpiry</span><span class="p">)</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="p">{</span>
+<span class="w">      </span><span class="c1">// 唤醒，无副作用</span>
+<span class="w">      </span><span class="p">(</span><span class="n">ThreadState</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">status</span>: <span class="nc">Ready</span><span class="p">,</span><span class="w"> </span><span class="o">..</span><span class="n">current</span><span class="w"> </span><span class="p">},</span><span class="w"> </span><span class="nb">None</span><span class="p">)</span>
+<span class="w">    </span><span class="p">},</span>
+<span class="w">    </span><span class="n">_</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="p">(</span><span class="n">current</span><span class="p">,</span><span class="w"> </span><span class="nb">None</span><span class="p">)</span><span class="w"> </span><span class="c1">// 忽略无效事件</span>
+<span class="w">  </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+
+</details>
+<p><strong>练习 6.2：Fork 的流式表达</strong>
+在 <code>fork()</code> 系统调用中，如何表示“一次调用，两次返回”？在流模型中，这意味着一个事件产生了两条独立的后续流。请描述这一过程的数据流向。</p>
+<details>
+<summary>点击查看提示</summary>
+<p>思考流的“分叉（Branching）”。父流产生一个 <code>Fork</code> Effect，调度器处理该 Effect 时会发生什么？</p>
+</details>
+<details>
+<summary>点击查看参考答案</summary>
+<ol>
+<li><strong>事件触发</strong>：父线程流发出 <code>Syscall(Fork)</code> 事件。</li>
+<li><strong>状态变换</strong>：父线程流产生 <code>Effect::CloneProcess</code>。</li>
+<li><strong>调度器介入</strong>：
+   - 调度器执行 <code>CowCopy(ParentContext)</code> 创建新的子进程上下文信号。
+   - 调度器创建一个新的 <code>ChildThreadStream</code>，初始状态为父线程当前状态的副本。
+   - <strong>关键点</strong>：调度器向父线程流注入 <code>SyscallRet(ChildPID)</code> 事件；向子线程流注入 <code>SyscallRet(0)</code> 事件。</li>
+<li><strong>结果</strong>：原本的一条流在时间轴的这一点变成了两条独立的流，各自处理不同的返回事件。</li>
+</ol>
+</details>
+<p><strong>练习 6.3：结构化消亡</strong>
+如果一个进程 P 拥有 3 个线程。当主线程调用 <code>exit()</code> 时，如何保证其他 2 个线程被正确终止？请使用 FRP 的 <code>takeUntil</code> 或 <code>switchLatest</code> 语义描述。</p>
+<details>
+<summary>点击查看提示</summary>
+<p>考虑进程对象（Process Signal）是否应该包含一个 <code>Liveness</code> 信号。线程流是否应该订阅所属进程的 <code>Liveness</code>？</p>
+</details>
+<details>
+<summary>点击查看参考答案</summary>
+<ol>
+<li>定义进程信号 <code>ProcessLiveness = Signal&lt;Alive | Dead&gt;</code>。</li>
+<li>每个线程流 <code>T</code> 在创建时，都应用操作符：<code>T.takeUntil(ProcessLiveness.filter(x =&gt; x == Dead))</code>。</li>
+<li>当主线程调用 <code>exit()</code>，它触发 <code>Effect::KillProcess</code>。</li>
+<li>该 Effect 导致 <code>ProcessLiveness</code> 信号变为 <code>Dead</code>。</li>
+<li>所有订阅该信号的线程流瞬间收到通知，触发 <code>OnComplete</code> 或 <code>OnDispose</code> 清理逻辑，从而终止自身。</li>
+</ol>
+</details>
+<p><strong>练习 6.4：用户态栈的切换</strong>
+FRP 主要管理内核态状态。当线程从内核“流”回用户态时，需要切换寄存器和栈。这个操作在流模型中处于什么位置？</p>
+<details>
+<summary>点击查看提示</summary>
+<p>这是一个 Effect 吗？还是流的“汇（Sink）”？</p>
+</details>
+<details>
+<summary>点击查看参考答案</summary>
+<p>这是一个 <strong>Side Effect</strong>，通常处于流的末端（Sink）。
+流的输出是 <code>ThreadState</code>。
+执行引擎（Executor/Driver）订阅这个流：</p>
+<ul>
+<li>当收到 <code>Running</code> 状态且上下文包含用户态 IP/SP 时，执行引擎执行底层的汇编指令 <code>iret</code> 或 <code>sysret</code>，真正将 CPU 控制权交给用户代码。</li>
+<li>当发生中断，CPU 控制权回到内核，产生新的 <code>Event</code> 进入流的源头（Source）。
+所以，用户态执行是两个内核事件之间的“物理副作用”。</li>
+</ul>
+</details>
+<h3 id="_5">挑战题 (深入思考)</h3>
+<p><strong>练习 6.5：解决优先级反转 (Priority Inversion)</strong>
+在 FRP 中，线程优先级不再是静态整数，而是一个 <code>Behavior&lt;Priority&gt;</code> 信号。
+假设线程 A (高优) 等待 线程 B (低优) 持有的锁。请设计一个反应式数据流网络，使得 B 的优先级能自动跟随 A 变化。</p>
+<details>
+<summary>点击查看提示</summary>
+<p>优先级是一个派生信号（Derived Signal）。
+<code>EffectivePriority(B) = max(BasePriority(B), Max(Waiters(B).Priority))</code>。
+你需要构建这个依赖图。</p>
+</details>
+<details>
+<summary>点击查看参考答案</summary>
+<ol>
+<li><strong>锁也是信号</strong>：锁对象包含一个 <code>Waiters</code> 信号，类型是 <code>Signal&lt;List&lt;ThreadID&gt;&gt;</code>。</li>
+<li><strong>反向依赖</strong>：系统维护一个全局的依赖图当 A 等待锁 L (持有者 B) 时，在图中建立边 <code>A -&gt; L -&gt; B</code>。</li>
+<li><strong>聚合算子</strong>：
+   线程 B 的优先级信号定义为：</li>
+</ol>
+<div class="codehilite"><pre><span></span><code><span class="kd">let</span><span class="w"> </span><span class="n">inherited_prio</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">lock_held_by_B</span><span class="p">.</span><span class="n">waiters</span>
+<span class="w">    </span><span class="p">.</span><span class="n">flatMap</span><span class="p">(</span><span class="n">waiter_ids</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">combineLatest</span><span class="p">(</span><span class="n">waiter_ids</span><span class="p">.</span><span class="n">map</span><span class="p">(</span><span class="n">id</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">get_prio_signal</span><span class="p">(</span><span class="n">id</span><span class="p">))))</span>
+<span class="w">    </span><span class="p">.</span><span class="n">map</span><span class="p">(</span><span class="n">priorities</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">priorities</span><span class="p">.</span><span class="n">max</span><span class="p">());</span>
+
+<span class="kd">let</span><span class="w"> </span><span class="n">effective_prio</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">combineLatest</span><span class="p">(</span><span class="n">B</span><span class="p">.</span><span class="n">base_prio</span><span class="p">,</span><span class="w"> </span><span class="n">inherited_prio</span><span class="p">,</span><span class="w"> </span><span class="n">Math</span>::<span class="n">max</span><span class="p">);</span>
+</code></pre></div>
+
+<ol start="4">
+<li><strong>自动传播</strong>：当 A 的基础优先级提升时，信号沿 <code>A -&gt; L -&gt; B</code> 自动传播，B 的 <code>effective_prio</code> 立即更新，触发调度器重新排序。无需显式编码复杂的优先级继承算法。</li>
+</ol>
+</details>
+<p><strong>练习 6.6：多核亲和性 (CPU Affinity) 的流语义</strong>
+在多核系统中，一个线程流可能需要从 Core 1 迁移到 Core 2。如果每个 Core 都有自己的调度流，如何实现这种“跨流”传输？</p>
+<details>
+<summary>点击查看提示</summary>
+<p>这不仅是状态变更，更是“所有权的转移”。</p>
+</details>
+<details>
+<summary>点击查看参考答案</summary>
+<ol>
+<li><strong>Core 即流处理器</strong>：每个 CPU Core 运行一个本地的 <code>SchedulerStream</code>。</li>
+<li><strong>迁移即路由</strong>：
+   - 线程 T 在 Core 1 上发出 <code>Effect::MigrateTo(Core 2)</code>。
+   - Core 1 的调度器处理该 Effect：将线程 T 的状态快照和剩余的事件流<strong>打包</strong>。
+   - 将这个包发送到 Core 2 的 <code>IncomingMigrationQueue</code>（这也是一个输入流）。
+   - Core 1 移除对 T 的订阅。</li>
+<li><strong>接收</strong>：Core 2 的调度器从队列中取出 T，将其合并（Merge）到自己的调度池中。</li>
+<li><strong>一致性</strong>：必须确保在 Core 1 停止处理和 Core 2 开始处理之间，T 不会丢失任何外部事件（需要暂存或重放机制）。</li>
+</ol>
+</details>
+<p><strong>练习 6.7：协程的资源配额 (Quota)</strong>
+如何利用 FRP 防止恶意的协程（或线程）通过无限循环耗尽 CPU？注意 FRP 的变换函数通常假设是瞬间完成的。</p>
+<details>
+<summary>点击查看提示</summary>
+<p>在 FRP 中，你不能强行中断一个正在运行的 <code>map</code> 函数。必须依靠协作或沙箱。但如果是内核级抢占呢？</p>
+</details>
+<details>
+<summary>点击查看参考答案</summary>
+<p>这是一个 FRP 内核的典型 Gotcha。</p>
+<ol>
+<li><strong>原则</strong>：内核态的 <code>scan/map</code> 函数必须是 O(1) 或极短的。</li>
+<li><strong>用户态代码</strong>：运行在用户态的代码不受 FRP 约束，它们消耗时间片。</li>
+<li><strong>机制</strong>：
+   - 硬件时钟中断产生 <code>TickEvent</code>。
+   - 该事件进入线程流，<code>scan</code> 函数更新 <code>RemainingSlice</code> 状态。
+   - 如果 <code>RemainingSlice &lt;= 0</code>，状态机输出 <code>Preempted</code> 状态。
+   - 调度器（Sink）看到 <code>Preempted</code>，强制保存用户态上下文，切换其他线程。
+   - <strong>关键</strong>：我们不中断流的处理逻辑，我们是通过流的逻辑来决定是否中断用户态的执行。</li>
+</ol>
+</details>
+<hr />
+<h2 id="5-gotchas">5. 常见陷阱与错误 (Gotchas)</h2>
+<h3 id="51-stream">5.1 陷阱：在 Stream 内部修改全局状态</h3>
+<p><strong>错误代码</strong>：</p>
+<div class="codehilite"><pre><span></span><code><span class="c1">// 绝对禁止！</span>
+<span class="n">my_thread_stream</span><span class="p">.</span><span class="n">map</span><span class="p">(</span><span class="o">|</span><span class="n">state</span><span class="o">|</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="n">global_process_list</span><span class="p">.</span><span class="n">count</span><span class="w"> </span><span class="o">+=</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span><span class="w"> </span><span class="c1">// 副作用！</span>
+<span class="w">    </span><span class="n">state</span>
+<span class="p">})</span>
+</code></pre></div>
+
+<p><strong>问题</strong>：FRP 严重依赖函数的纯度（Purity）。如果有隐藏的副作用，并发执行时会导致竞态，且无法回放调试。
+<strong>修正</strong>：应该发出一个 <code>Effect::UpdateProcessCount</code>，由专门负责全局状态的单一流（Single Writer）来处理。</p>
+<h3 id="52-cold-vs-hot-observables">5.2 陷阱：流的“冷”与“热” (Cold vs Hot Observables)</h3>
+<p><strong>概念</strong>：</p>
+<ul>
+<li><strong>Cold</strong>: 只有被订阅时才开始产生数据（如读取文件的流）。</li>
+<li><strong>Hot</strong>: 无论有无订阅，数据都在产生（如时钟中断、鼠标移动）。
+<strong>内核中的问题</strong>：如果你创建了一个代表“重要硬件事件”的流，但暂时没有线程订阅它（例如驱动还未加载），这些事件是丢弃还是缓存？
+<strong>修正</strong>：内核中的硬件中断流通常必须是 <strong>Multicast Hot Observables</strong>，并且配合 <strong>ReplaySubject</strong>（缓存最近 N 个事件）或显式的事件队列，以防关键中断丢失。</li>
+</ul>
+<h3 id="53">5.3 陷阱：变换算子的递归深度</h3>
+<p><strong>问题</strong>：果线程 A 唤醒 B，B 唤醒 C，C 唤醒 A... 如果这在同一个同步的事件传播周期内发生，会导致内核栈溢出。
+<strong>修正</strong>：使用 <strong>Trampoline</strong>（蹦床）调度或 <code>observeOn(Scheduler)</code>。在内核中，这意味着将唤醒操作放入“待处理队列”，在当前处理循环结束后再处理下一轮，将递归转为迭代。</p>
+<h3 id="54">5.4 陷阱：过度细粒度的事件</h3>
+<p><strong>问题</strong>：将每一次寄存器修改都建模为事件。
+<strong>后果</strong>：性能崩溃。FRP 的开销在于事件分发和对象创建。
+<strong>Rule-of-Thumb</strong>：只有“跨越边界”的行为才建模为事件（如系统调用、中断、I/O 完成、状态转换）。线程内部的指令执行仍然是黑盒的。</p>
+            </article>
+            
+            <nav class="page-nav"><a href="chapter5.html" class="nav-link prev">← 第 5 章：时间模型：把“时间”做成一等公民 (chapter5.md)</a><a href="chapter7.html" class="nav-link next">第 7 章：调度器：Reactive Scheduler →</a></nav>
+        </main>
+    </div>
+</body>
+</html>
