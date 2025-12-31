@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <base href="./">
+    <title>第 18 章：图形与输入：低延迟渲染管线的 FRP 化</title>
+    <link rel="stylesheet" href="assets/style.css">
+    <link rel="stylesheet" href="assets/highlight.css">
+    <script src="assets/script.js" defer></script>
+    <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <script>
+        window.MathJax = {
+            tex: {
+                inlineMath: [['$', '$']],
+                displayMath: [['$$', '$$']],
+                processEscapes: false,
+                packages: {'[+]': ['noerrors', 'ams']}
+            },
+            options: {
+                ignoreHtmlClass: 'tex2jax_ignore',
+                processHtmlClass: 'tex2jax_process'
+            },
+            loader: {
+                load: ['[tex]/noerrors', '[tex]/ams']
+            }
+        };
+    </script>
+</head>
+<body>
+    <div class="container">
+        <nav id="sidebar" class="sidebar">
+            <div class="sidebar-header">
+                <h3>目录</h3>
+                <button id="sidebar-toggle" class="sidebar-toggle">
+                    <span></span>
+                    <span></span>
+                    <span></span>
+                </button>
+            </div>
+            <div class="sidebar-search">
+                <input type="text" id="sidebar-search-input" placeholder="搜索..." autocomplete="off">
+            </div>
+            <div id="tree-container">
+                <nav class="tree-nav" role="tree">
+                    <div class="tree-item " >
+                        <a href="index.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">用 Functional Reactive Programming 重构操作系统</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter1.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 1 章：为什么用 Functional Reactive Programming 重构操作系统</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter2.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 2 章：FRP 基础与内核态实现约束</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter3.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 3 章：操作系统基础回顾与“可重构点”清单</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter4.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 4 章：Reactive Kernel 架构：事件总线 + 状态存储</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter5.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 5 章：时间模型：把“时间”做成一等公民 (chapter5.md)</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter6.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 6 章：执行模型：进程/线程/协程的流语义</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter7.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 7 章：调度器：Reactive Scheduler</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter8.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 8 章：内存管理：压力反馈回路与一致性</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter9.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 9 章：IPC 与同步：用消息流替代锁 (chapter9.md)</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter10.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 10 章：中断、DMA 与设备驱动：把硬件变成流</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter11.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 11 章：系统调用与通用 I/O：统一异步接口</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter12.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 12 章：文件系统：把“变化”当作数据源</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter13.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 13 章：存储栈：块层、NVMe、缓存与持久性</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter14.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 14 章：网络栈：从“包处理”到“流处理”</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter15.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 15 章：安全：能力、策略与审计隔离</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter16.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 16 章：资源治理——控制回路、QoS 与能耗管理</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter17.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 17 章：用户态——服务编排与反应式应用框架</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item active" >
+                        <a href="chapter18.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 18 章：图形与输入：低延迟渲染管线的 FRP 化</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter19.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">`chapter19.md`</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter20.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 20 章：可观测性与调试：可回放、可解释的系统</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter21.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 21 章：测试、验证与性能工程 (Testing, Verification, and Performance)</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter22.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第二十二章：迁移路线与案例：从现有 OS 渐进式重构</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="CLAUDE.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">Untitled</span>
+                        </a>
+                    </div>
+                </nav>
+            </div>
+        </nav>
+        
+        <main class="content">
+            <article>
+                <h1 id="18-frp">第 18 章：图形与输入：低延迟渲染管线的 FRP 化</h1>
+<h2 id="1">1. 开篇与核心目标</h2>
+<p>在传统操作系统（如 Linux/X11, Windows GDI/DWM）中，图形栈通常是“命令式”和“回调驱动”的混合体。应用程序调用 <code>drawRect</code>，驱动程序触发 <code>vsync</code> 中断，窗口管理器通过复杂的锁机制来同步这两者。这种架构容易导致画面撕裂（Tearing）、掉帧（Stuttering）以及输入延迟（Input Lag）。</p>
+<p><strong>FRP 重构的核心理念</strong>：</p>
+<ol>
+<li><strong>输入不是回调</strong>：输入是源源不断的<strong>离散事件流（Stream）</strong>。</li>
+<li><strong>画面不是画布</strong>：屏幕上的像素状态是逻辑状态随时间的<strong>连续映射（Behavior/Signal）</strong>。</li>
+<li><strong>渲染即采样</strong>：GPU 渲染管线仅仅是在垂直同步信号（Vsync）到达的瞬间，对上述“画面信号”的一次<strong>原子采样（Atomic Sampling）</strong>。</li>
+</ol>
+<p><strong>本章学习目标</strong>：</p>
+<ul>
+<li>掌握如何构建<strong>从中断到应用</strong>的零拷贝输入流管线。</li>
+<li>理解<strong>场景图（Scene Graph）作为信号</strong>的各种组合模式。</li>
+<li>深入理解<strong>Vsync 驱动的离散化</strong>：如何将连续的逻辑时间映射到离散的帧缓冲区。</li>
+<li>设计具有<strong>背压（Backpressure）</strong>能力的 GPU 命令队列，防止资源耗尽。</li>
+<li>实现<strong>Late Latching（晚期锁存）</strong>技术，将“动作-光子”延迟降至物理极限。</li>
+</ul>
+<hr />
+<h2 id="2">2. 文字论述</h2>
+<h3 id="21">2.1 输入管线：从硬件噪声到语义意图</h3>
+<p>输入处理的本质是<strong>去噪</strong>和<strong>语义提升</strong>。在传统内核中，这往往通过中断下半部（Bottom Half）和 TTY 行规程等分散的逻辑处理。在 FRP 内核中，这是一条清晰的变换管线。</p>
+<h4 id="211-the-physical-stream">2.1.1 物理层流（The Physical Stream）</h4>
+<p>硬件中断产生最原始的事件。对于高回报率鼠标（1000Hz）或触摸屏，这会产生巨大的事件暴。</p>
+<div class="codehilite"><pre><span></span><code>[ ISR: Interrupt Service Routine ]
+      | (write to ring buffer)
+      v
+[ Kernel Worker: Hardware Stream ]
+      | Event: { scancode: 0x1E, time: 10001, pressure: 0 }
+      | Event: { scancode: 0x1E, time: 10002, pressure: 10 } (Jitter?)
+      v
+[ Operator: Debounce &amp; Throttle ]
+      | (Filter out mechanical noise &lt; 5ms)
+      v
+[ Operator: Calibration &amp; Deadzone ]
+      | (Apply drift correction for joysticks)
+      v
+[ Operator: Map ]
+      | (Scancode -&gt; Logical Key: KEY_A)
+      v
+[ Output: Logical Input Stream ]
+</code></pre></div>
+
+<h4 id="212">2.1.2 语义层流与手势识别</h4>
+<p>应用层通常不关心“坐标(x,y)处有压力”，只关心“点击”或“拖拽”。这需要引入状态机算子。</p>
+<ul>
+<li><strong><code>scan</code> 算子</strong>：用于累积状态。例如，识别“拖拽”需要记录 <code>MouseDown</code> 的位置，并持续比较 <code>MouseMove</code> 的距离是否超过阈值。</li>
+<li><strong><code>buffer</code> / <code>window</code> 算子</strong>：用于多指手势。例如，收集 100ms 内的所有触摸点位移，计算其协方差矩阵判断是“缩放”还是“旋转”。</li>
+</ul>
+<h3 id="22-ui">2.2 渲染管线：作为时间函数的 UI</h3>
+<p>FRP 最优雅的地方在于处理<strong>随时间变化的值</strong>。</p>
+<h4 id="221-ui-as-signal">2.2.1 界面即信号 (UI as Signal)</h4>
+<p>与其命令窗口“移动到 (x,y)”，不如定义窗口的位置是一个信号 <code>Pos(t)</code>。
+$$ \text{Pos}(t) = \text{InitialPos} + \int \text{Velocity}(t) \cdot dt $$</p>
+<p>渲染引擎不需要知道窗口“何时”移动了，它只需要在每一帧询问：<strong>“现在 (t=now)，你的值是什么？”</strong></p>
+<h4 id="222-composition-dependencies">2.2.2 复合与依赖 (Composition &amp; Dependencies)</h4>
+<p>操作系统桌面是一个巨大的组合信号：</p>
+<div class="codehilite"><pre><span></span><code>RootSignal (Desktop)
+    |
+    +-- combineLatest (z-order sort)
+          |
+          +-- WindowA_Signal (Texture, Pos, Alpha)
+          |
+          +-- WindowB_Signal (Texture, Pos, Alpha)
+          |
+          +-- Cursor_Signal (Bitmap, Pos)
+</code></pre></div>
+
+<p><strong>无撕裂保证</strong>：FRP 引擎必须保证“无毛刺传播”（Glitch-freedom）。即在同一帧内，如果 <code>WindowA</code> 的位置依赖于 <code>ParentContainer</code> 的位置，渲染引擎在采样时必须获取到两者一致的状态，不能混用旧的父坐标和新的子坐标。</p>
+<h3 id="23-vsync">2.3 时间模型与 Vsync 心跳</h3>
+<p>图形系统是<strong>硬实时</strong>系统。错过了 Vsync 就是错过了截止时间（Deadline）。</p>
+<h4 id="231">2.3.1 渲染循环的流式表达</h4>
+<div class="codehilite"><pre><span></span><code>( Hardware Vsync IRQ )
+       |
+       v
+[ Vsync Stream ]  &lt;-- (Global Pulse 60/120/144Hz)
+       |
+       +--(1. Input Sampling &amp; Physics Step)--+
+       |                                      |
+       |  (Logic updates state signals)       |
+
+       |  (Logic updates state signals)       |
+       |                                      |
+
+       +--(2. Scene Graph Traversal)----------+
+       |                                      |
+       |  (Snapshot all Signals at t=now)     |
+
+       |  (Snapshot all Signals at t=now)     |
+       |                                      |
+
+       +--(3. Command Generation)-------------+
+       |                                      |
+       v                                      v
+[ GPU Command Stream ]                 [ Audio Stream ]
+       | (Backpressure applied here)
+       v
+[ DMA to GPU ]
+</code></pre></div>
+
+<h4 id="232-late-latching">2.3.2 延迟优化技巧：Late Latching</h4>
+<p>为了极低的延迟（如 VR），我们希望尽量推迟“读取输入”的时间。
+在 FRP 中，这意味着输入流的<strong>采样点</strong>被推迟到 <code>Vsync</code> 事件处理管线的深处，紧邻 <code>Command Generation</code> 之前。
+这要求输入流必须是 <code>Hot Signal</code>（随时可读最新值），而不是只有在事件发生时才推送的 <code>Cold Stream</code>。</p>
+<h3 id="24-gpu">2.4 资源治理：GPU 背压</h3>
+<p>GPU 的命令缓冲区（Ring Buffer）是有限的。如果 CPU 提交速度过快（例如游戏逻辑跑在 1000FPS，而屏幕只有 60Hz），会导致巨大的延迟队列。</p>
+<p><strong>FRP 解决方案</strong>：</p>
+<ul>
+<li><strong>背压（Backpressure）</strong>：<code>GPUCommandStream</code> 是一个有界流。</li>
+<li><strong>反馈回路</strong>：GPU 完成一帧渲染会产生 <code>FrameDone</code> 事件。</li>
+<li><strong>调度策略</strong>：渲染循环的 <code>zip</code> 算子会等待 <code>Vsync</code> <strong>AND</strong> <code>GPU_Ready</code>。如果 GPU 没准备好，即使用户输入更新了，渲染循环也会暂停（或丢弃该帧），从而自然地控制了 CPU 的步调。</li>
+</ul>
+<hr />
+<h2 id="3">3. 本章小结</h2>
+<ol>
+<li><strong>输入去耦</strong>：将物理设备产生的原始中断流，通过 <code>map/filter/scan</code> 等算子链，逐步提升为语义化的 <code>UserActionEvent</code> 流。</li>
+<li><strong>状态连续性</strong>：UI 状态被建模为连续信号（Behavior），解决了“何时重绘”的复杂性——系统只需按 Vsync 频率对信号进行采样。</li>
+<li><strong>时间一致性</strong>：利用 FRP 的事务性更新或拓扑排序，确保每一帧的渲染快照在逻辑上是原子的，彻底消除画面撕裂。</li>
+<li><strong>资源反馈</strong>：显式地将 GPU 负载和队列深度作为信号反馈给调度器，利用流的背压机制实现自动的帧率平滑（Frame Pacing）。</li>
+</ol>
+<hr />
+<h2 id="4">4. 练习题</h2>
+<h3 id="_1">基础题 (熟悉概念)</h3>
+<details>
+<summary><strong>习题 1: 鼠标平滑与加速度曲线 (Stream Transformation)</strong></summary>
+<p><strong>题目</strong>：
+你有一个原始鼠标输入流 <code>RawMouseStream&lt;DeltaX, DeltaY, Time&gt;</code>。请设计个 FRP 变换链，实现以下功能：</p>
+<ol>
+<li><strong>去噪</strong>：忽略 <code>|Delta| &lt; 2</code> 且时间间隔 <code>&lt; 5ms</code> 的微小抖动。</li>
+<li><strong>加速</strong>：应用非线性公式 <code>Output = Delta * (1 + k * |Speed|)</code>。</li>
+<li><strong>输出</strong>：生成 <code>SmoothMouseStream</code>。</li>
+</ol>
+<p><strong>提示</strong>：</p>
+<ul>
+<li>需要计算速度 <code>Speed</code>，这依赖于 <code>Delta</code> 和 <code>Time</code>。</li>
+<li>使用 <code>map</code> 进行纯函数计算。</li>
+<li>使用 <code>filter</code> 进行去噪。</li>
+</ul>
+<p><strong>参考答案</strong>：</p>
+<ol>
+<li><strong>Step 1 (Speed Calc)</strong>: <code>map</code> 原始流，计算 <code>Speed = sqrt(dx^2 + dy^2) / dt</code>。将流转换为 <code>{dx, dy, speed}</code>。</li>
+<li><strong>Step 2 (Filter)</strong>: <code>filter</code> 条件：<code>if (sqrt(dx^2+dy^2) &lt; 2 &amp;&amp; dt &lt; 5ms) return false;</code></li>
+<li><strong>Step 3 (Accelerate)</strong>: <code>map</code> 计算：<code>factor = 1 + k * speed; return {x: dx*factor, y: dy*factor};</code></li>
+<li><strong>注意</strong>：这里的状态主要体现在“上一帧的时间戳”用于计算 dt，可以使用 <code>scan</code> 或 <code>pairwise</code> 算子来携带上一个事件的信息。</li>
+</ol>
+</details>
+<details>
+<summary><strong>习题 2: 实现 "Drag-and-Drop" 状态机 (State Machine)</strong></summary>
+<p><strong>题目</strong>：
+给定 <code>MouseDown</code>, <code>MouseMove</code>, <code>MouseUp</code> 三个基础流。请组合它们，输出一个 <code>DragStream</code>，该流只在拖拽发生时发出 <code>{Status: Dragging, CurrentPos, StartPos}</code> 事件。
+<strong>规则</strong>：按下鼠标并移动超过 10 像素才算开始拖拽；松开鼠标结束拖拽。</p>
+<p><strong>提示</strong>：</p>
+<ul>
+<li>这是经典的 <code>switchLatest</code> 或 <code>flatMap</code> 场景。</li>
+<li>拖拽是一个“临时流”，生于 Down，死于 Up。</li>
+</ul>
+<p><strong>参考答案</strong>：</p>
+<ol>
+<li><code>DragStream = MouseDown.flatMap(startEvent =&gt; ...)</code></li>
+<li>在 flatMap 内部：<ul>
+<li>监听 <code>MouseMove</code>。</li>
+<li>使用 <code>takeUntil(MouseUp)</code> 来自动结束流。</li>
+<li>使用 <code>scan</code> 或 <code>map</code> 计算 <code>distance = |currentPos - startEvent.pos|</code>。</li>
+<li>使用 <code>skipWhile(dist &lt; 10)</code> 来过滤掉仅仅是点击时的微小抖动。</li>
+<li>一旦通过阈值，映射为 <code>{Status: Dragging, ...}</code>。</li>
+</ul>
+</li>
+<li>最终得到的是一个只包含有效拖拽动作的高层流。</li>
+</ol>
+</details>
+<details>
+<summary><strong>习题 3: 简单的光标闪烁 (Time-based Signal)</strong></summary>
+<p><strong>题目</strong>：
+在文本框中，光标需要以 1Hz 的频率闪烁（500ms 显示，500ms 隐藏）。但当用户输入字符时，光标应立即变为可见，并重置闪烁计时器。请构建 <code>CursorVisible</code> 信号 (Boolean)。</p>
+<p><strong>提示</strong>：</p>
+<ul>
+<li>涉及时间流 <code>Timer</code> 和 输入流 <code>KeyPress</code> 的合并。</li>
+<li><code>switchLatest</code> 是重置计时器的关键。</li>
+</ul>
+<p><strong>参考答案</strong>：</p>
+<ol>
+<li>定义 <code>BlinkStream</code>: <code>Timer(period: 1000ms).map(t =&gt; t % 1000 &lt; 500)</code>.</li>
+<li>定义 <code>ActivityStream</code>: <code>KeyPress.mapTo(true)</code>. // 按键时总是 true</li>
+<li><strong>组合逻辑</strong>：我们需要在按键时“切换”到一个新的计时器流，这个新流以 <code>True</code> 开始。</li>
+<li>
+<p><code>CursorSignal = KeyPress.startWith(Init).switchMap(() =&gt;</code>
+    <code>Timer(0, 500ms).map(i =&gt; i % 2 == 0)</code> // 产生 true, false, true...
+    <code>)</code></p>
+</li>
+<li>
+<p>每当 <code>KeyPress</code> 发生，<code>switchMap</code> 会丢弃旧的定时器，启动一个新的定时器（从 true 开始），完美实现“输入时常亮，停止后恢复闪烁”。</p>
+</li>
+</ol>
+</details>
+<h3 id="_2">挑战题 (深入内核)</h3>
+<details>
+<summary><strong>习题 4: 垂直同步感知渲染循环 (Vsync-Aware Loop)</strong></summary>
+<p><strong>题目</strong>：
+设计一个渲染调度器。
+输入：<code>SceneSignal</code> (包含复杂的 3D 场景)。
+输出：<code>FrameBufferStream</code>。
+<strong>约束</strong>：</p>
+<ol>
+<li>如果场景计算耗时超过 16ms (60Hz)，必须放弃当前帧的计算，直接复用上一帧（或插值），避免阻塞 Vsync 流导致级联延迟。</li>
+<li>统计“掉帧率”作为一个监控信号。</li>
+</ol>
+<p><strong>提示</strong>：</p>
+<ul>
+<li>使用 <code>timeout</code> 算子。</li>
+<li>使用 <code>sample</code> 和 <code>race</code> 机制。</li>
+</ul>
+<p><strong>参考答案</strong>：</p>
+<ol>
+<li><strong>触发源</strong>：<code>VsyncTrigger</code> 流。</li>
+<li><strong>渲染任务</strong>：<code>RenderTask = SceneSignal.take(1).map(scene =&gt; heavy_computation(scene))</code>。</li>
+<li>
+<p><strong>竞态逻辑</strong>：
+    对于每个 Vsync 脉冲：
+    <code>CurrentFrame = race(</code>
+      <code>RenderTask.map(frame =&gt; { status: OK, data: frame }),</code>
+      <code>Timer(15ms).map(_ =&gt; { status: TIMEOUT, data: last_frame })</code>
+    <code>)</code></p>
+</li>
+<li>
+<p><strong>状态更新</strong>：如果 <code>status == TIMEOUT</code>，则触发降级策略（例如降低下一帧的 LOD/分辨率），并更新 <code>DropCountSignal</code>。</p>
+</li>
+<li><strong>输出</strong>：将赢得竞态的数据送入 Scanout。</li>
+</ol>
+</details>
+<details>
+<summary><strong>习题 5: 自适应分辨率 (Adaptive Feedback Loop)</strong></summary>
+<p><strong>题目</strong>：
+为了保持 60FPS，当 GPU 负载过高时，我们需要动态降低渲染分辨率。请构建一个反馈回路。
+输入：<code>FrameTime</code> (上一帧 GPU 耗时)。
+输出：<code>RenderScale</code> (0.5 ~ 1.0)。
+<strong>要求</strong>：使用 PID 控制或简单的增量控制逻辑，使 <code>FrameTime</code> 稳定在 14ms 左右。</p>
+<p><strong>提示</strong>：</p>
+<ul>
+<li>这是一个典型的控制系统 <code>Error -&gt; Correction -&gt; Process -&gt; Output</code>。</li>
+<li>使用 <code>scan</code> 算子维护当前的 <code>RenderScale</code> 状态。</li>
+</ul>
+<p><strong>参考答案</strong>：</p>
+<ol>
+<li><strong>误差流</strong>：<code>ErrorStream = FrameTimeStream.map(t =&gt; 14ms - t)</code>。</li>
+<li>
+<p><strong>控制流</strong>：
+    <code>TargetScale = ErrorStream.scan((currentScale, error) =&gt; {</code>
+       <code>delta = error * Kp;</code> // P 控制器
+       <code>newScale = clamp(currentScale + delta, 0.5, 1.0);</code>
+       <code>return newScale;</code>
+    <code>}, initialScale=1.0)</code></p>
+</li>
+<li>
+<p><strong>应用</strong>：渲染管线订阅 <code>TargetScale</code>。</p>
+</li>
+<li><strong>注意</strong>：为了避免画面忽大忽小（Oscillation），可能需要对 <code>TargetScale</code> 加上 <code>movingAverage</code> 滤波或迟滞（Hysteresis）处理。</li>
+</ol>
+</details>
+<details>
+<summary><strong>习题 6: 零拷贝合成器的所有权流转 (Zero-Copy Ownership)</strong></summary>
+<p><strong>题目</strong>：
+在合成器（Compositor）中，App 生产 Buffer，合成器消费 Buffer。如何利用 Rust 风格的生命周期或 Move 语义，在 FRP 流中表达 Buffer 的所有权转移？
+目标：App 只有在合成器释放 Buffer 后才能复用它。</p>
+<p><strong>提示</strong>：</p>
+<ul>
+<li>使用两个流：<code>SubmitStream</code> (App -&gt; Comp) 和 <code>ReleaseStream</code> (Comp -&gt; App)。</li>
+<li>这形成了一个基于令牌（Token）的背压循环。</li>
+</ul>
+<p><strong>参考答案</strong>：</p>
+<ol>
+<li><strong>资源池</strong>：App 维护一个 <code>FreeBuffers</code> 队列。</li>
+<li>
+<p><strong>生产</strong>：
+    <code>AppRenderStream = FreeBuffers.available().flatMap(buf =&gt; render(buf))</code>
+    产生事件 <code>FrameReady(buf_handle)</code>。此时所有权移交。</p>
+</li>
+<li>
+<p><strong>消费</strong>：
+    合成器订阅 <code>FrameReady</code>。
+    <code>CompositorStream = FrameReady.map(buf =&gt; {</code>
+       <code>scanout(buf);</code>
+       <code>return buf; // Pass through</code>
+    <code>})</code></p>
+</li>
+<li>
+<p><strong>回收</strong>：
+    当 <code>CompositorStream</code> 完成显示（下一个 Vsync 到来，翻页完成），触发 <code>FrameDisplayed(buf)</code>。
+    App 订阅 <code>FrameDisplayed</code>，将 <code>buf</code> 放回 <code>FreeBuffers</code>。</p>
+</li>
+<li>
+<p><strong>背压</strong>：如果 <code>FreeBuffers</code> 为空，<code>AppRenderStream</code> 自动挂起（如果不使用 <code>available()</code> 挂起，则需要丢弃绘制请求）。这是最自然的显存流控。</p>
+</li>
+</ol>
+</details>
+<details>
+<summary><strong>习题 7: 安全输入路径与防点击劫持 (Secure Input Path)</strong></summary>
+<p><strong>题目</strong>：
+恶意 App 可能创建一个透明窗口覆盖在“支付按钮”上。在 FRP 架构中，如何确保点击事件只路由给<strong>用户肉眼看到</strong>的那个窗口？</p>
+<p><strong>提示</strong>：</p>
+<ul>
+<li>输入路由（Input Routing Table）不能是静态的。</li>
+<li>它必须是渲染结果的<strong>派生信号</strong>。</li>
+</ul>
+<p><strong>参考答案</strong>：</p>
+<ol>
+<li><strong>真理来源</strong>：场景图信号 <code>SceneSignal</code> 包含了所有窗口的位置、大小、层级（Z-Order）和透明度（Alpha）。</li>
+<li>
+<p><strong>派生 HitTest Map</strong>：
+    定义 <code>HitTestMap = SceneSignal.map(scene =&gt; generate_collision_tree(scene))</code>。
+    <strong>关键逻辑</strong>：在生成碰撞树时，忽略 <code>Alpha ~= 0</code> 的区域，且遵循从上到下的遮挡剔除（Occlusion Culling）。</p>
+</li>
+<li>
+<p><strong>事件路由</strong>：
+    <code>ClickStream.withLatestFrom(HitTestMap, (click, map) =&gt; map.query(click.x, click.y))</code></p>
+</li>
+<li>
+<p><strong>安全性</strong>：
+    由于 <code>HitTestMap</code> 是直接从渲染数据派生的，且由受信任的合成器内核计算。
+    只要合成器不被攻破，任何未被渲染（不可见）的窗口在数学上就不存在于 <code>HitTestMap</code> 中，因此永远无法接收点击事件。这从架构层面根除了点击劫持。</p>
+</li>
+</ol>
+</details>
+<hr />
+<h2 id="5-gotchas">5. 常见陷阱与错误 (Gotchas)</h2>
+<h3 id="51-sampling-aliasing">5.1 采样混叠 (Sampling Aliasing)</h3>
+<ul>
+<li><strong>现象</strong>：高频移动鼠标画圆，屏幕上却显示为多边形或断断续续的线段。</li>
+<li><strong>原因</strong>：渲染循环只在 Vsync 时刻采样一次位置 <code>Pos(t)</code>。在这 16ms 期间丢失了所有中间的历史轨迹。</li>
+<li><strong>解决</strong>：对于绘图类应用，不能只订阅 <code>Signal&lt;Position&gt;</code>。必须订阅 <code>Stream&lt;Event&gt;</code> 并在 Vsync 间隔内进行<strong>聚合（Accumulate）</strong>，将这一帧内的所有点连成线段一次性提交。</li>
+</ul>
+<h3 id="52-glitches-diamond-problem">5.2 信号“闪烁” (Glitches / Diamond Problem)</h3>
+<ul>
+<li><strong>现象</strong>：窗口背景变黑了一帧，或者按钮文字跑到了按钮外面一瞬间。</li>
+<li><strong>原因</strong>：依赖图中的菱形结构。</li>
+</ul>
+<div class="codehilite"><pre><span></span><code>      [ Theme (Signal) ]
+     /                  \
+[Button Color]      [Text Color]
+     \                  /
+      [ Draw Command ]
+</code></pre></div>
+
+<div class="codehilite"><pre><span></span><code><span class="n">如果</span><span class="w"> </span><span class="n n-Quoted">`Theme`</span><span class="w"> </span><span class="n">更新，</span><span class="n n-Quoted">`Button Color`</span><span class="w"> </span><span class="n">先更新并触发重绘，此时</span><span class="w"> </span><span class="n n-Quoted">`Text Color`</span><span class="w"> </span><span class="n">还是旧值，导致一瞬间的颜色不匹配。</span>
+</code></pre></div>
+
+<ul>
+<li><strong>解决</strong>：使用支持 <strong>Glitch-Free</strong> 传播的 FRP 库（通常基于拓扑排序的 Push 引擎，或基于 Pull 的采样引擎）。在 OS 内核中，通常采用“双缓冲状态”：在 Vsync 计算期间，冻结所有依赖图的输入，计算完成后统一原子切换。</li>
+</ul>
+<h3 id="53-priority-inversion-in-input">5.3 优先级反转 (Priority Inversion in Input)</h3>
+<ul>
+<li><strong>现象</strong>：系统负载很高（正在编译代码），鼠标光标变得卡顿，甚至无法移动。</li>
+<li><strong>原因</strong>：鼠标渲染流被合并到了主渲染循环中，或者处理鼠标中断的线程被抢占。</li>
+<li><strong>解决</strong>：<strong>硬件光标（Hardware Cursor）</strong>。
+    将光标位置建模为一个独立的、高优先级的 <code>Signal&lt;Pos&gt;</code>，直接映射到显卡的硬件寄存器，绕过主合成器的繁重计算。即便主界面卡死，光标依然流畅，这对于用户体验至关重要。</li>
+</ul>
+<h3 id="54">5.4 内存带宽饱和</h3>
+<ul>
+<li><strong>现象</strong>：FRP 鼓励不可变数据和函数式变换，初学者容易写出 <code>Scene.map(scene =&gt; clone(scene).modify())</code> 的代码。</li>
+<li><strong>后果</strong>：每帧 60 次的全场景深拷贝会瞬间吃光内存带宽。</li>
+<li><strong>解决</strong>：使用<strong>持久化数据结构（Persistent Data Structures）</strong>或<strong>写时复制（COW）</strong>技术。只复制变化的节点，共享不变的子树。</li>
+</ul>
+<h3 id="55">5.5 冷热流混淆</h3>
+<ul>
+<li><strong>现象</strong>：窗口最小化后，依然在消耗大量 CPU 进行动画计算。</li>
+<li><strong>原因</strong>：动画流是 <code>Hot</code> 的，即便没有观察者（渲染器不采样），它依然在跑 <code>scan</code> 更新内部状态。</li>
+<li><strong>解决</strong>：利用 <code>switch</code> 或 <code>refCount</code> 机制。当窗口 <code>VisibleSignal</code> 变为 false 时，断开上游动画流的订阅，使其休眠。</li>
+</ul>
+            </article>
+            
+            <nav class="page-nav"><a href="chapter17.html" class="nav-link prev">← 第 17 章：用户态——服务编排与反应式应用框架</a><a href="chapter19.html" class="nav-link next">`chapter19.md` →</a></nav>
+        </main>
+    </div>
+</body>
+</html>

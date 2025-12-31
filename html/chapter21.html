@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <base href="./">
+    <title>第 21 章：测试、验证与性能工程 (Testing, Verification, and Performance)</title>
+    <link rel="stylesheet" href="assets/style.css">
+    <link rel="stylesheet" href="assets/highlight.css">
+    <script src="assets/script.js" defer></script>
+    <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <script>
+        window.MathJax = {
+            tex: {
+                inlineMath: [['$', '$']],
+                displayMath: [['$$', '$$']],
+                processEscapes: false,
+                packages: {'[+]': ['noerrors', 'ams']}
+            },
+            options: {
+                ignoreHtmlClass: 'tex2jax_ignore',
+                processHtmlClass: 'tex2jax_process'
+            },
+            loader: {
+                load: ['[tex]/noerrors', '[tex]/ams']
+            }
+        };
+    </script>
+</head>
+<body>
+    <div class="container">
+        <nav id="sidebar" class="sidebar">
+            <div class="sidebar-header">
+                <h3>目录</h3>
+                <button id="sidebar-toggle" class="sidebar-toggle">
+                    <span></span>
+                    <span></span>
+                    <span></span>
+                </button>
+            </div>
+            <div class="sidebar-search">
+                <input type="text" id="sidebar-search-input" placeholder="搜索..." autocomplete="off">
+            </div>
+            <div id="tree-container">
+                <nav class="tree-nav" role="tree">
+                    <div class="tree-item " >
+                        <a href="index.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">用 Functional Reactive Programming 重构操作系统</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter1.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 1 章：为什么用 Functional Reactive Programming 重构操作系统</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter2.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 2 章：FRP 基础与内核态实现约束</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter3.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 3 章：操作系统基础回顾与“可重构点”清单</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter4.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 4 章：Reactive Kernel 架构：事件总线 + 状态存储</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter5.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 5 章：时间模型：把“时间”做成一等公民 (chapter5.md)</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter6.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 6 章：执行模型：进程/线程/协程的流语义</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter7.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 7 章：调度器：Reactive Scheduler</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter8.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 8 章：内存管理：压力反馈回路与一致性</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter9.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 9 章：IPC 与同步：用消息流替代锁 (chapter9.md)</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter10.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 10 章：中断、DMA 与设备驱动：把硬件变成流</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter11.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 11 章：系统调用与通用 I/O：统一异步接口</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter12.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 12 章：文件系统：把“变化”当作数据源</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter13.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 13 章：存储栈：块层、NVMe、缓存与持久性</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter14.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 14 章：网络栈：从“包处理”到“流处理”</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter15.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 15 章：安全：能力、策略与审计隔离</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter16.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 16 章：资源治理——控制回路、QoS 与能耗管理</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter17.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 17 章：用户态——服务编排与反应式应用框架</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter18.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 18 章：图形与输入：低延迟渲染管线的 FRP 化</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter19.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">`chapter19.md`</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter20.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 20 章：可观测性与调试：可回放、可解释的系统</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item active" >
+                        <a href="chapter21.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 21 章：测试、验证与性能工程 (Testing, Verification, and Performance)</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter22.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第二十二章：迁移路线与案例：从现有 OS 渐进式重构</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="CLAUDE.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">Untitled</span>
+                        </a>
+                    </div>
+                </nav>
+            </div>
+        </nav>
+        
+        <main class="content">
+            <article>
+                <h1 id="21-testing-verification-and-performance">第 21 章：测试、验证与性能工程 (Testing, Verification, and Performance)</h1>
+<h2 id="211">21.1 开篇：驯服非确定性怪兽</h2>
+<p>操作系统开发的“阿喀琉斯之踵”在于<strong>非确定性（Nondeterminism）</strong>。
+在传统内核中，一个 Bug 可能只在“网卡中断恰好打断了文件系统锁释放的指令，且 CPU 2 正在进行 TLB 刷新”时才会触发。这种 Bug 难以复现（Flaky Tests），难以调试，是系统稳定性的最大威胁。</p>
+<p>FRP 架构为内核开发引入了<strong>时间旅行</strong>的能力。通过将内核重构为处理不可变事件流的纯函数（Pure Core），我们可以将时间剥离为显式参数。这使得我们可以：</p>
+<ol>
+<li><strong>光速模拟</strong>：在 1 秒钟内模拟服务器运行 10 年的计器事件。</li>
+<li><strong>确定性回放</strong>：记录引发崩溃的事件序列，在本地无限次完美复现，直到 Bug 被修复。</li>
+<li><strong>属性测试（PBT）</strong>：不再编写“输入 A 产出 B”的用例，而是验证“无论发生什么，系统总是满足不变量 C”。</li>
+</ol>
+<p>本章不仅涉及测试，还将探讨 FRP 内核的<strong>性能工程</strong>。如何在不牺牲抽象能力的前提下，保证内核的零拷贝（Zero-copy）、无锁（Lock-free）和低延迟。</p>
+<hr />
+<h2 id="212">21.2 核心论述</h2>
+<h3 id="2121-pure-core-vs-effect-shell">21.2.1 架构设计的测试友好性：Pure Core vs Effect Shell</h3>
+<p>要实现极致的可测试性，必须在代码结构上实施严格的“隔离管制”。</p>
+<h4 id="_1">传统的紧耦合架构（难以测试）</h4>
+<div class="codehilite"><pre><span></span><code><span class="kt">void</span><span class="w"> </span><span class="nf">handle_timer_interrupt</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="kt">uint64_t</span><span class="w"> </span><span class="n">now</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">read_hpet</span><span class="p">();</span><span class="w"> </span><span class="c1">// 隐式依赖硬件</span>
+<span class="w">    </span><span class="n">process_t</span><span class="o">*</span><span class="w"> </span><span class="n">p</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">get_current</span><span class="p">();</span>
+<span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">now</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="n">p</span><span class="o">-&gt;</span><span class="n">timeout</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="n">schedule</span><span class="p">();</span><span class="w"> </span><span class="c1">// 隐式副作用，切换栈</span>
+<span class="w">        </span><span class="n">write_apic_eoi</span><span class="p">();</span><span class="w"> </span><span class="c1">// 隐式硬件写操作</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<h4 id="frp">FRP 隔离架构（易于试）</h4>
+<p>我们将内核逻辑剥离为一个无副作用的状态机函数：<code>State -&gt; Event -&gt; (NewState, Effect[])</code>。</p>
+<div class="codehilite"><pre><span></span><code>       [Test Harness / Real Hardware]
+                 |       ^
+   Event(Timer,  |       | Effect(SwitchTask, PID=2)
+   T=100, IRQ=0) |       | Effect(AckIRQ, IrqNum=0)
+                 v       |
+      +-----------------------------+
+      |        Pure Kernel          |
+      | 1. Update Virtual Clock     |
+      | 2. Check Process Deadlines  |
+      | 3. Emit Scheduling Decision |
+      +-----------------------------+
+</code></pre></div>
+
+<p>在测试中，我们用一个简单的循环（Harness）替代真实的 CPU 中断控制器，向内核“喂”数据。内核不知道自己是在真机上运行还是在单元测试里运行。</p>
+<h3 id="2122">21.2.2 虚拟时间与确定性调度</h3>
+<p>在 FRP 内核测试中，<strong>严禁</strong>调用系统时钟（如 <code>std::time::now()</code>）。所有时间必须通过 <code>Signal&lt;Time&gt;</code> 传入。</p>
+<ul>
+<li><strong>时间步进（Time Stepping）</strong>：测试器可以决定时间跳跃的幅。</li>
+<li>
+<p><strong>确定性并发（Deterministic Concurrency）</strong>：
+    多核并发通常是竞态之源。在测试模型中，我们将多核行为建模为<strong>交织的事件流（Interleaved Event Stream）</strong>。</p>
+<ul>
+<li>核心 1 的流：<code>E1_a, E1_b, ...</code></li>
+<li>核心 2 的流：<code>E2_a, E2_b, ...</code></li>
+<li>测试输入流（合并后）：<code>E1_a, E2_a, E1_b, ...</code>
+只要固定了合并时的“种子（Seed）”，线程的执行顺序就是固定的。这让我们能够稳定地复现死锁和数据竞争。</li>
+</ul>
+</li>
+</ul>
+<h3 id="2123-property-based-testing-pbt">21.2.3 属性测试 (Property-Based Testing, PBT)</h3>
+<p>单元测试验证“已知路径”，PBT 探索“未知路径”。我们使用工具（如 QuickCheck/Proptest）生成随机的操作序列。</p>
+<p><strong>状态机模型测试 (Model-Based Testing):</strong></p>
+<ol>
+<li><strong>定义模型</strong>：用高层语言（如 Python 字典）模拟一个极其简单的文件系统（不考虑性能，只求逻辑正确）。</li>
+<li><strong>定义系统</strong>：你的 FRP 内核文件系统。</li>
+<li><strong>生成指令</strong>：生成随机序列 <code>[Create(A), Write(A, "hello"), Rename(A, B), Read(B)]</code>。</li>
+<li><strong>并行执行</strong>：同时在模型和系统中执行。</li>
+<li><strong>Oracle 校验</strong>：每一步操作后，断言 <code>Model.Read(B) == System.Read(B)</code>。</li>
+</ol>
+<p><strong>收缩（Shrinking）——PBT 的杀手锏</strong>：
+当测试发现一个由 500 个步骤导致的 Bug 时，框架会自动尝试删除步骤，直到找到<strong>最小失败用例</strong>。</p>
+<ul>
+<li><em>原始失败</em>：<code>[Login, Open, Write, ..., (400 steps), ..., Logout, Panic]</code></li>
+<li><em>自动收缩后</em>：<code>[Login, Logout, Panic]</code></li>
+<li><em>结论</em>：Bug 与文件操作无关，是会话销毁时的空指针引用。</li>
+</ul>
+<h3 id="2124-frp">21.2.4 性能工程：消除 FRP 的“抽象税”</h3>
+<p>FRP 虽然优雅，但如果实现不当，会引入大量内存分配和函数调用开销。在操作系统中，这是不可接受的。</p>
+<ol>
+<li>
+<p><strong>算子融合 (Operator Fusion)</strong></p>
+<ul>
+<li><em>问题</em>：<code>stream.map(f).filter(g).map(h)</code> 可能产生 3 个中间流对象和 3 次虚函数调用。</li>
+<li><em>优化</em>：编译期宏或模板元编程将其折叠为 <code>stream.process(|x| h(x) if g(f(x)))</code>。在 Rust 中，Iterator/Future trait 自动实现了这一点。</li>
+</ul>
+</li>
+<li>
+<p><strong>避免毛刺 (Glitch Freedom)</strong></p>
+<ul>
+<li><em>现象</em>：在菱形依赖图 A-&gt;B, A-&gt;C, D=B+C 中，A 的变化可能导致 D 计算两次（一次基于新 B 旧 C，一次基于新 B 新 C）。</li>
+<li><em>内核影响</em>：如果 D 是“内存压力水位”，中间的错误值可能触发错误的 OOM 杀进程操作。</li>
+<li><em>解法</em>：使用基于拓扑排序的 Push 引擎，或基于 Pull 的懒计算模型，确保每一帧（Tick）内状态的一致性。</li>
+</ul>
+</li>
+<li>
+<p><strong>零拷贝流 (Zero-Copy Streams)</strong></p>
+<ul>
+<li>网络包 <code>Packet</code> 不应在 <code>map</code> 算子中被拷贝。</li>
+<li>流中传递的应是 <code>Rc&lt;Buffer&gt;</code> 或 <code>OwningHandle</code>，利用所有权系统确保数据只在算子间传递引用。</li>
+</ul>
+</li>
+</ol>
+<h3 id="2125-log-event-trace">21.2.5 可观测性：从 Log 到 Event Trace</h3>
+<p>FRP 内核不再需要 <code>printf</code> 调试。内核的执行本身就是一系列 Event。</p>
+<ul>
+<li><strong>可视化</strong>：将事件流导出为 JSON，前端直接绘制出 DAG 图，亮显示数据流动的路径。</li>
+<li><strong>火焰图（Flame Graph）</strong>：不仅统计 CPU 时间，还统计“事件传播深度”和“对象分配热点”。</li>
+</ul>
+<hr />
+<h2 id="213">21.3 本章小结</h2>
+<ol>
+<li><strong>测试哲学</strong>：将 I/O 和时间边缘化（Push to the boundary），保持核心逻辑纯净（Pure Core）。</li>
+<li><strong>时间是幻觉</strong>：在测试中接管时间源，实现纳秒级的确定性回放，彻底消灭 Flaky Tests。</li>
+<li><strong>自动化找茬</strong>：利用 PBT 和 Model-Based Testing 自动探索状态空间，并通过 Shrinking 快速定位问题根因。</li>
+<li><strong>性能底线</strong>：FRP 不意味着慢。通过算子融合、零拷贝设计和拓扑排序，可以实现与手写 C 代码相当的性能。</li>
+<li><strong>调试革命</strong>：不需要复现步骤，只需要复现录像（Trace）。</li>
+</ol>
+<hr />
+<h2 id="214">21.4 练习题</h2>
+<h3 id="_2">基础题</h3>
+<p><strong>练习 1：构建虚拟时钟测试桩</strong>
+编写一个测试辅助类 <code>VirtualTimeContext</code>。</p>
+<ul>
+<li><strong>功能</strong>：<ol>
+<li>维护一个内部 <code>current_time</code>。</li>
+<li>提供 <code>advance(duration)</code> 方法推进时间。</li>
+<li>提供 <code>schedule_timer(deadline, callback)</code> 模拟硬件定时器。</li>
+<li>当 <code>advance</code> 被调用时，必须按时间顺序触发所有过期的 callback。</li>
+</ol>
+</li>
+<li><strong>Hint</strong>: 使用最小堆（Min-Heap）存储待触发的定时器事件。注意处理同一时刻有多个定时器到期的情况。</li>
+</ul>
+<details>
+<summary>参考答案思路</summary>
+<ol>
+<li><strong>数据结构</strong>：<code>PriorityQueue&lt;(Timestamp, TimerID)&gt;</code>。</li>
+<li><strong>advance(step)</strong>:<ul>
+<li><code>target_time = current_time + step</code></li>
+<li>Loop: 查看堆顶元素的 <code>deadline</code>。</li>
+<li>如果 <code>deadline &lt;= target_time</code>：<ul>
+<li><code>current_time = deadline</code> (模拟时间流逝到该点)</li>
+<li><code>pop()</code> 堆顶，触发对应的 <code>Event(TimerFired)</code> 到内核流。</li>
+<li>内核处理该事件（可能会注册新的定时器）。</li>
+</ul>
+</li>
+<li>如果堆为空或 <code>deadline &gt; target_time</code>：<ul>
+<li><code>current_time = target_time</code></li>
+<li>退出 Loop。</li>
+</ul>
+</li>
+</ul>
+</li>
+<li><strong>关键点</strong>：这模拟了精确的中断触发顺序而不是批处理。</li>
+</ol>
+</details>
+<p><strong>练习 2：环形缓冲区的 PBT</strong>
+使用伪代码为一个基于 FRP 的 <code>RingBuffer</code> (用于驱动 DMA) 编写属性测试。</p>
+<ul>
+<li><strong>输入</strong>：随机序列 <code>[Push(x), Pop, Push(y), Push(z), Pop, ...]</code>。</li>
+<li><strong>不变量 (Invariants)</strong>：<ol>
+<li><code>Pop</code> 出的数据顺序必须与 <code>Push</code> 顺序完全一致（FIFO）。</li>
+<li><code>Count</code> 永远不超过 Capacity。</li>
+<li>如果不为空，<code>Pop</code> 必须成功；如果不满，<code>Push</code> 必须成功。</li>
+</ol>
+</li>
+</ul>
+<details>
+<summary>参考答案思路</summary>
+<div class="codehilite"><pre><span></span><code><span class="c1"># Model</span>
+<span class="n">expected_queue</span> <span class="o">=</span> <span class="p">[]</span>
+
+<span class="c1"># System</span>
+<span class="n">buffer_stream</span> <span class="o">=</span> <span class="n">RingBuffer</span><span class="p">(</span><span class="n">capacity</span><span class="o">=</span><span class="mi">5</span><span class="p">)</span>
+
+<span class="k">for</span> <span class="n">op</span> <span class="ow">in</span> <span class="n">random_ops</span><span class="p">():</span>
+    <span class="k">if</span> <span class="n">op</span><span class="o">.</span><span class="n">type</span> <span class="o">==</span> <span class="s1">&#39;Push&#39;</span><span class="p">:</span>
+        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">expected_queue</span><span class="p">)</span> <span class="o">&lt;</span> <span class="mi">5</span><span class="p">:</span>
+            <span class="n">expected_queue</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">op</span><span class="o">.</span><span class="n">value</span><span class="p">)</span>
+            <span class="k">assert</span> <span class="n">buffer_stream</span><span class="o">.</span><span class="n">push</span><span class="p">(</span><span class="n">op</span><span class="o">.</span><span class="n">value</span><span class="p">)</span> <span class="o">==</span> <span class="n">Success</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="k">assert</span> <span class="n">buffer_stream</span><span class="o">.</span><span class="n">push</span><span class="p">(</span><span class="n">op</span><span class="o">.</span><span class="n">value</span><span class="p">)</span> <span class="o">==</span> <span class="n">Full</span>
+    <span class="k">elif</span> <span class="n">op</span><span class="o">.</span><span class="n">type</span> <span class="o">==</span> <span class="s1">&#39;Pop&#39;</span><span class="p">:</span>
+        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">expected_queue</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
+            <span class="n">val</span> <span class="o">=</span> <span class="n">expected_queue</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
+            <span class="k">assert</span> <span class="n">buffer_stream</span><span class="o">.</span><span class="n">pop</span><span class="p">()</span> <span class="o">==</span> <span class="n">val</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="k">assert</span> <span class="n">buffer_stream</span><span class="o">.</span><span class="n">pop</span><span class="p">()</span> <span class="o">==</span> <span class="n">Empty</span>
+</code></pre></div>
+
+<p><em>提示</em>：这就是 Model-Based Testing 的核心，用一个简单但低效的 Python List 验证一个高效但复杂的 C++/Rust RingBuffer。</p>
+</details>
+<p><strong>练习 3：收缩算法演练 (Thinking)</strong>
+你发现序列 <code>[A, B, C, D, E, F]</code> 会导致内核 Panic。
+实际依赖关系：<code>A</code> 分配资源 <code>X</code>，<code>E</code> 释放资源 <code>X</code>，<code>F</code> 再次使用资源 <code>X</code> (UAF)。<code>B, C, D</code> 是无关操作。
+请描述测试框架如何自动将序列收缩为 <code>[A, E, F]</code>。</p>
+<details>
+<summary>参考答案思路</summary>
+<ol>
+<li><strong>尝试分半</strong>：测试 <code>[A, B, C]</code> -&gt; 正常；测试 <code>[D, E, F]</code> -&gt; 崩溃（假设 F 访问空指针，或者因为 X 未分配而崩溃，这取决于实现）。如果 <code>F</code> 依赖 <code>A</code> 的分配，单纯跑后半段可能报错但不一定是原来的 Bug。</li>
+<li><strong>尝试逐个删除</strong>：<ul>
+<li>删除 <code>A</code>: <code>[B, C, D, E, F]</code> -&gt; <code>E</code> 释放空资源报错，或 <code>F</code> 使用空资源报错。如果报错类型不同，保留 <code>A</code>。</li>
+<li>删除 <code>B</code>: <code>[A, C, D, E, F]</code> -&gt; Panic 复现（UAF）。<strong>成功收缩</strong>，序列变短。</li>
+<li>删除 <code>C</code>: <code>[A, D, E, F]</code> -&gt; Panic 复现。<strong>成功收缩</strong>。</li>
+<li>删除 <code>D</code>: <code>[A, E, F]</code> -&gt; Panic 复现。<strong>成功收缩</strong>。</li>
+<li>删除 <code>E</code>: <code>[A, F]</code> -&gt; 正常（未释放就使用是合法的）。保留 <code>E</code>。</li>
+<li>删除 <code>F</code>: <code>[A, E]</code> -&gt; 正常（分配后释放是合法的）。保留 <code>F</code>。</li>
+</ul>
+</li>
+<li><strong>最终结果</strong>：<code>[A, E, F]</code>。这是一个极简的 Use-After-Free 复现步骤。</li>
+</ol>
+</details>
+<h3 id="_3">挑战题</h3>
+<p><strong>练习 4：模拟 SMP 竞态条件</strong>
+设计一个测试 Harness，能够模拟双核 CPU 对同一个共享计数器信号的并发修改。如何证明你的 FRP 原语（如 <code>scan</code> 或 <code>atomic_map</code>）是线程安全的？</p>
+<ul>
+<li><strong>Hint</strong>: 构造两个输入流，并在 Test Harness 中引入“随机抖动（Jitter）”合并策略。</li>
+</ul>
+<details>
+<summary>参考答案思路</summary>
+<ol>
+<li><strong>场景</strong>：<ul>
+<li>Stream A (Core 1): <code>[Inc, Inc, Inc]</code></li>
+<li>Stream B (Core 2): <code>[Dec, Dec]</code></li>
+</ul>
+</li>
+<li><strong>Harness 设计</strong>：<ul>
+<li>创建一个 <code>InterleavingMerger</code>。它接受一个 <code>Seed</code>。</li>
+<li>根据 Seed 生成伪随机 bool 序列。</li>
+<li>如果是 <code>true</code>，取 A 的下一个事件；如果是 <code>false</code>，取 B 的下一个事件。</li>
+</ul>
+</li>
+<li><strong>验证</strong>：<ul>
+<li>跑 1000 次测试，每次用不同的 Seed。</li>
+<li>这会生成如 <code>[Inc, Dec, Inc, Inc, Dec]</code> 等各种排列组合。</li>
+<li><strong>断言</strong>：无论 Seed 是多少，最终计数器的值必须是 <code>3 - 2 = 1</code>。</li>
+<li>如果你的 FRP 实现不是原子更新的（例如 <code>read; calc; write</code> 分离），某些 Interleaving 会导致计数丢失（Lost Update），PBT 会立刻发现并给出导致该错误的特定 Seed。</li>
+</ul>
+</li>
+</ol>
+</details>
+<p><strong>练习 5：算子融合与栈溢出</strong>
+在基于 Push 的 FRP 系统中，链式调用 <code>s.map(f1).map(f2)...map(f1000)</code> 可能导致内核栈溢出（Stack Overflow）。
+请设计一种机制或数据结构来解决这个问题，同时保持 API 不变。</p>
+<ul>
+<li><strong>Hint</strong>: 蹦床Trampoline）或 延续传递风格（CPS）。</li>
+</ul>
+<details>
+<summary>参考答案思路</summary>
+<ol>
+<li><strong>问题</strong>：每个 <code>map</code> 都是一个回调函数，层层嵌套调用。内核栈通常只有 4KB/8KB。</li>
+<li><strong>解法：蹦床 (Trampoline) 调度器</strong>。<ul>
+<li>不要直接调用下游的 <code>next()</code>。</li>
+<li>将任务封装为 <code>Task { operator, data }</code> 推入一个线程局部的 <code>WorkQueue</code>。</li>
+<li>当前的 <code>map</code> 立即返回。</li>
+<li>最外层的 <code>Loop</code> 检查队列，依次取出任务执行。</li>
+</ul>
+</li>
+<li><strong>权衡</strong>：这稍微增加了延迟（破坏了 CPU 流水线和缓存局部性），但换取了栈安全性（Stack Safety）。</li>
+<li><strong>优化</strong>：混合策略。允许递归深度达到 10 层，超过后才由蹦床接管。</li>
+</ol>
+</details>
+<p><strong>练习 6：死锁检测流 (Deadlock Detection Stream)</strong>
+设计一个特定的 Stream Operator，用于在运行时检测“背压死锁”。</p>
+<ul>
+<li><strong>定义</strong>：当输入缓冲区已满（Backpressure Active），且超过 T 时间没有消费任何事件，时上游仍在尝试发送。</li>
+<li><strong>Hint</strong>: 组合 <code>debounce</code> 或 <code>timeout</code> 算子与队列状态信号。</li>
+</ul>
+<details>
+<summary>参考答案思路</summary>
+<ol>
+<li><strong>输入信号</strong>：<ul>
+<li><code>Signal&lt;bool&gt; is_full</code>: 队列是否满。</li>
+<li><code>Stream&lt;Event&gt; consumers</code>: 消费者每次取走元素时发射事件。</li>
+</ul>
+</li>
+<li><strong>派生逻辑</strong>：<ul>
+<li><code>Stream&lt;Event&gt; activity = consumers</code></li>
+<li><code>Stream&lt;Event&gt; inactivity_timeout = activity.switchMap(_ =&gt; Timer.after(5s))</code></li>
+<li>(当 activity 发生时，重置 5s 定时器；如果 5s 无活动，定时器触发)</li>
+</ul>
+</li>
+<li><strong>检测逻辑</strong>：<ul>
+<li><code>Signal&lt;bool&gt; potential_deadlock = combineLatest(is_full, inactivity_timeout)</code></li>
+<li><code>result_stream = potential_deadlock.filter( (full, timed_out) =&gt; full &amp;&amp; timed_out )</code></li>
+</ul>
+</li>
+<li><strong>效果</strong>：如果队列满了，且 5 秒内没人来取数据，发射 <code>DeadlockDetected</code> 警告。</li>
+</ol>
+</details>
+<hr />
+<h2 id="215-gotchas">21.5 常见陷阱与错误 (Gotchas)</h2>
+<h3 id="1-leaking-side-effects">1. 泄露副作用 (Leaking Side Effects)</h3>
+<p><strong>错误</strong>：在 <code>map</code> 或 <code>filter</code> 算子中直接写寄存器或打印日志。</p>
+<div class="codehilite"><pre><span></span><code><span class="n">stream</span><span class="p">.</span><span class="n">map</span><span class="p">(</span><span class="o">|</span><span class="n">pkt</span><span class="o">|</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="n">serial_write</span><span class="p">(</span><span class="s">&quot;Processing packet&quot;</span><span class="p">);</span><span class="w"> </span><span class="c1">// 错误！副作用泄露</span>
+<span class="w">    </span><span class="n">process</span><span class="p">(</span><span class="n">pkt</span><span class="p">)</span>
+<span class="p">})</span>
+</code></pre></div>
+
+<p><strong>后果</strong>：</p>
+<ol>
+<li><strong>测试污染</strong>：单元测试时无法屏蔽这些硬件操作，导致崩溃。</li>
+<li><strong>重放不一致</strong>：如果该流因为背压被丢弃或重试，副作用可能发生多次或不发生。
+<strong>修正</strong>：纯函数只返回描述副作用的数据结构（Effect Object），由最外层的 Runtime 执行。</li>
+</ol>
+<h3 id="2-laziness-pitfalls">2. 懒加载陷阱 (Laziness Pitfalls)</h3>
+<p><strong>错误</strong>：定义了复杂的流处理逻辑，但忘记了 <code>subscribe()</code>。
+<strong>现象</strong>：系统启动了，但什么都没发生，或者内存爆满（构建了巨大的 Thunk 但不求值）。
+<strong>修正</strong>：明确区分 <strong>Cold Observable</strong> (只有订阅才运行) 和 <strong>Hot Observable</strong> (一直在运行)。在内核初始化阶段（Init Process），必须显式订阅并连接所有“驱动流”到“总线”。</p>
+<h3 id="3-event-granularity">3. 事件粒度过细 (Event Granularity)</h3>
+<p><strong>错误</strong>：每个字节的读取都作为一个事件 <code>Event(Byte)</code>。
+<strong>后果</strong>：上下文切换和流处理开销将吞噬 99% 的 CPU。
+<strong>修正</strong>：<strong>批处理（Batching）</strong>。使用 <code>Chunk</code> 或 <code>Buffer</code> 作为事件载体。<code>Event(Buffer[4096])</code>。只有在控制流（如 TCP 状态变更）时才使用细粒度事件。</p>
+<h3 id="4-drop">4. 忽略了 Drop 语义</h3>
+<p><strong>错误</strong>：流被取消（Unsubscribe）时，未正确清理持有的资源（如物理页引用）。
+<strong>后果</strong>：内存泄漏。
+<strong>修正</strong>：利用语言的 RAII 特性（C++ Destructor / Rust Drop）。确保流算子在销毁时，递归调用上游的清理逻辑。验证测试中应包含“频繁订阅/取消”的压力测试。</p>
+            </article>
+            
+            <nav class="page-nav"><a href="chapter20.html" class="nav-link prev">← 第 20 章：可观测性与调试：可回放、可解释的系统</a><a href="chapter22.html" class="nav-link next">第二十二章：迁移路线与案例：从现有 OS 渐进式重构 →</a></nav>
+        </main>
+    </div>
+</body>
+</html>
