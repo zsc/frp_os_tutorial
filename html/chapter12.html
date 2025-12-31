@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <base href="./">
+    <title>第 12 章：文件系统：把“变化”当作数据源</title>
+    <link rel="stylesheet" href="assets/style.css">
+    <link rel="stylesheet" href="assets/highlight.css">
+    <script src="assets/script.js" defer></script>
+    <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <script>
+        window.MathJax = {
+            tex: {
+                inlineMath: [['$', '$']],
+                displayMath: [['$$', '$$']],
+                processEscapes: false,
+                packages: {'[+]': ['noerrors', 'ams']}
+            },
+            options: {
+                ignoreHtmlClass: 'tex2jax_ignore',
+                processHtmlClass: 'tex2jax_process'
+            },
+            loader: {
+                load: ['[tex]/noerrors', '[tex]/ams']
+            }
+        };
+    </script>
+</head>
+<body>
+    <div class="container">
+        <nav id="sidebar" class="sidebar">
+            <div class="sidebar-header">
+                <h3>目录</h3>
+                <button id="sidebar-toggle" class="sidebar-toggle">
+                    <span></span>
+                    <span></span>
+                    <span></span>
+                </button>
+            </div>
+            <div class="sidebar-search">
+                <input type="text" id="sidebar-search-input" placeholder="搜索..." autocomplete="off">
+            </div>
+            <div id="tree-container">
+                <nav class="tree-nav" role="tree">
+                    <div class="tree-item " >
+                        <a href="index.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">用 Functional Reactive Programming 重构操作系统</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter1.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 1 章：为什么用 Functional Reactive Programming 重构操作系统</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter2.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 2 章：FRP 基础与内核态实现约束</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter3.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 3 章：操作系统基础回顾与“可重构点”清单</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter4.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 4 章：Reactive Kernel 架构：事件总线 + 状态存储</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter5.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 5 章：时间模型：把“时间”做成一等公民 (chapter5.md)</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter6.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 6 章：执行模型：进程/线程/协程的流语义</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter7.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 7 章：调度器：Reactive Scheduler</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter8.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 8 章：内存管理：压力反馈回路与一致性</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter9.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 9 章：IPC 与同步：用消息流替代锁 (chapter9.md)</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter10.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 10 章：中断、DMA 与设备驱动：把硬件变成流</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter11.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 11 章：系统调用与通用 I/O：统一异步接口</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item active" >
+                        <a href="chapter12.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 12 章：文件系统：把“变化”当作数据源</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter13.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 13 章：存储栈：块层、NVMe、缓存与持久性</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter14.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 14 章：网络栈：从“包处理”到“流处理”</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter15.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 15 章：安全：能力、策略与审计隔离</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter16.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 16 章：资源治理——控制回路、QoS 与能耗管理</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="CLAUDE.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">Untitled</span>
+                        </a>
+                    </div>
+                </nav>
+            </div>
+        </nav>
+        
+        <main class="content">
+            <article>
+                <h1 id="12">第 12 章：文件系统：把“变化”当作数据源</h1>
+<h2 id="1">1. 开篇段落</h2>
+<h3 id="11">1.1 静态仓库的幻觉</h3>
+<p>在传统操作系统教材中，文件系统（File System, FS）通常被描绘成一个静态的、被动的“仓库”。它的工作模式是典型的“请求-响应”：</p>
+<ul>
+<li>应用程序说：“给我 <code>/var/log/syslog</code> 的最后 1KB。”</li>
+<li>内核说：“好的，这是数据。”（复制内存，返回）</li>
+</ul>
+<p>这种模型在几十年前是足够的。但在现代计算环境中，我们越来越关注<strong>变化</strong>：</p>
+<ul>
+<li>开发工具需要监听源码变化以触发热重载。</li>
+<li>数据库需要原子性地追加日志（WAL）。</li>
+<li>日志收集器需要实时抓取新行（<code>tail -f</code>）。</li>
+<li>桌面 UI 需要实时刷新下载文件夹的内容。</li>
+</ul>
+<p>为了实现这些需求，传统 OS 被迫打上各种补丁：<code>inotify</code>、<code>kqueue</code>、<code>FSEvents</code>。这些机制往往是“事后诸葛亮”——它们是建立在静态文件系统旁边的独立通知通道，不仅难以保证事件不丢失，还经常与文件系统自身的状态产生竞态条件（Race Condition）。</p>
+<h3 id="12_1">1.2 本章目标：原生反应式文件系统</h3>
+<p>本章将颠覆上述模型。我们将利用 FRP 重构文件系统，将其从“静态数据的集合”转变为“<strong>持久化的事件流与状态信号</strong>”。</p>
+<ul>
+<li><strong>文件</strong>不再是磁盘上的字节序列，而是随时间推移不断叠加修改事件的 <code>Behavior&lt;ByteString&gt;</code>。</li>
+<li><strong>读取</strong>不再是一次性的拷贝，而是对当前状态的<strong>采样（Sampling）</strong>或对未来更新的<strong>订阅（Subscription）</strong>。</li>
+<li><strong>一致性</strong>不再依赖复杂的读写锁（RW-Lock），而是依赖<strong>事件流的序列化（Stream Serialization）</strong>。</li>
+</ul>
+<hr />
+<h2 id="2">2. 核心概念与架构论述</h2>
+<h3 id="21-inode-signal">2.1 重新定义实体：从 Inode 到 Signal</h3>
+<p>在 FRP 视角下，文件系统的一切都是流（Stream）或信号（Signal）。我们必须区分“状态（State）”和“事件（Event）”。</p>
+<h4 id="211">2.1.1 文件的双重性</h4>
+<p>一个文件在内核中表现为两个核心对象：</p>
+<ol>
+<li><strong>CommandStream (Input Event)</strong>: 这是一个只写的流，接收如 <code>Write(offset, data)</code>, <code>Truncate(len)</code>, <code>Chmod(mode)</code> 等修改意图。它是离散的。</li>
+<li><strong>FileBehavior (Output Signal)</strong>: 这是由 CommandStream 通过“折叠（Fold）”算子计算出的当前状态。它是连续的。</li>
+</ol>
+<blockquote>
+<p><strong>Rule-of-Thumb 12.1：读是采样，写是追加</strong>
+不要把“写文件”看作是修改磁盘上的某个位置。要把“写”看作是向文件的<strong>历史日志</strong>中追加一条记录。
+“读文件”只是计算这本日志在当前时刻的投影（Projection）。</p>
+</blockquote>
+<h4 id="212">2.1.2 目录即映射信号</h4>
+<p>目录（Directory）是一个 <code>Signal&lt;Map&lt;Filename, InodeID&gt;&gt;</code>。</p>
+<ul>
+<li><code>mkdir</code> 或 <code>touch</code> 操作是向目录流发送 <code>EntryAdded</code> 事件。</li>
+<li><code>rm</code> 是发送 <code>EntryRemoved</code> 事件。</li>
+<li>目录的当前内容（<code>ls</code> 的结果）是这些事件累积后的 <code>Map</code> 视图。</li>
+</ul>
+<h3 id="22-event-sourcing-vfs">2.2 架构蓝图：基于事件溯源（Event Sourcing）的 VFS</h3>
+<p>反应式 VFS 的核心不再是锁，而是<strong>管线（Pipeline）</strong>。</p>
+<div class="codehilite"><pre><span></span><code><span class="k">[用户态进程 A]          [用户态进程 B]</span>
+<span class="w">      </span><span class="na">| (Write &quot;ABC&quot;)         | (Read)</span>
+<span class="w">      </span><span class="na">v                       v</span>
+<span class="na">+-------------------------------------------------------+</span>
+<span class="na">|  FS Gatekeeper (鉴权与路由层)                          |</span>
+<span class="na">|  - 验证 Capability / ACL (Reactive Security)          |</span>
+<span class="na">+-------------------------------------------------------+</span>
+<span class="w">      </span><span class="na">| (Validated Event)     | (Subscription Request)</span>
+<span class="w">      </span><span class="na">v                       |</span>
+<span class="na">[Inode Command Stream]        |</span>
+<span class="na">(这是一个 MPSC 队列，天然序列化) |</span>
+
+<span class="na">(这是一个 MPSC 队列，天然序列化) |</span>
+<span class="w">      </span><span class="na">|                       |</span>
+
+<span class="w">      </span><span class="na">+-----&gt; [Journal Stream] --------&gt; [Persistent Effect] -&gt; (NVMe/SSD)</span>
+<span class="w">      </span><span class="na">|         (预写日志，用于Crash Recovery)</span>
+
+<span class="w">      </span><span class="na">|         (预写日志，用于Crash Recovery)</span>
+<span class="w">      </span><span class="na">|                       |</span>
+<span class="w">      </span><span class="na">v                       |</span>
+
+<span class="na">[State Projection Logic] &lt;----+</span>
+<span class="na">(状态投影逻辑</span><span class="o">:</span><span class="w"> </span><span class="s">Apply Event)</span>
+<span class="w">      </span><span class="na">|</span>
+<span class="w">      </span><span class="na">v</span>
+<span class="na">[Page Cache Signal]  (内存中的热点状态)</span>
+<span class="w">      </span><span class="na">|</span>
+<span class="w">      </span><span class="na">+------&gt; [Derived Stream</span><span class="o">:</span><span class="w"> </span><span class="s">Watchers] -&gt; (inotify 订阅者)</span>
+<span class="w">      </span><span class="na">|</span>
+<span class="w">      </span><span class="na">+------&gt; [Reader Snapshot] -&gt; (返回给进程 B 的数据)</span>
+</code></pre></div>
+
+<h3 id="23">2.3 无锁一致性：流的序列化魔力</h3>
+<p>在传统内核中，为了防止一个进程在写文件的同时另一个进程在读（导致读到一半旧一半新），我们需要 Inode 互斥锁。
+在 FRP 内核中：</p>
+<ol>
+<li><strong>写的原子性</strong>：所有针对同一个 Inode 的写操作，都会进入该 Inode 的唯一 <code>CommandStream</code>。流本身的 FIFO 特性保证了写操作的<strong>串行化</strong>。我们不需要锁，因为我们在单线程（或单个 Actor）的流处理器中按顺序处理事件。</li>
+<li><strong>读的快照隔离</strong>：当读请求到来时，它订阅的是 <code>PageCacheSignal</code> 在那一瞬间的<strong>不可变快照（Immutable Snapshot）</strong>。即使后续有新的写事件进入流，也不会影响已经发出的快照。这实现了类似 MVCC（多版本并发控制）的效果，但在内存层面非常轻量。</li>
+</ol>
+<h3 id="24">2.4 路径解析：动态依赖图</h3>
+<p>路径解析（如打开 <code>/home/user/docs/file.txt</code>）在传统 VFS 中是一次性的树遍历。在 FRP 中，它建立了一个<strong>动态依赖链</strong>。</p>
+<ul>
+<li>句柄（File Handle）不仅仅指向最终的 Inode，它实际上隐式订阅了路径上所有目录节点的“存活状态”。</li>
+<li>如果 <code>/home/user</code> 被重命名为 <code>/home/user_backup</code>，上游目录流发出 <code>EntryChanged</code> 事件。</li>
+<li>这个变化会沿着依赖图向下传播，导致所有指向 <code>/home/user/...</code> 下文件的句柄收到 <code>PathInvalidated</code> 或 <code>PathUpdated</code> 信号。</li>
+<li><strong>收益</strong>：这使得实现“文件移动后，打开的窗口自动更新路径”或“删除父目录时自动关闭子文件句柄”变得由系统底层保证，而非应用层逻辑。</li>
+</ul>
+<h3 id="25-page-cache">2.5 缓存策略：作为反馈回路的 Page Cache</h3>
+<p>我们在第 8 章讨论了内存压力。在这里，Page Cache 是内存压力的主要<strong>被控对象</strong>。</p>
+<div class="codehilite"><pre><span></span><code><span class="p">(</span><span class="k">Disk</span><span class="w"> </span><span class="n">Blocks</span><span class="p">)</span><span class="w"> </span><span class="o">--[</span><span class="n">Load</span><span class="o">]--&gt;</span><span class="w"> </span><span class="p">(</span><span class="n">Page</span><span class="w"> </span><span class="n">Cache</span><span class="p">)</span><span class="w"> </span><span class="o">--[</span><span class="n">Serve</span><span class="o">]--&gt;</span><span class="w"> </span><span class="p">(</span><span class="n">Readers</span><span class="p">)</span>
+<span class="w">     </span><span class="o">^</span><span class="w">                        </span><span class="o">|</span>
+<span class="w">     </span><span class="o">|</span><span class="w">                        </span><span class="o">|</span><span class="w"> </span><span class="p">(</span><span class="n">Hit</span><span class="o">/</span><span class="n">Miss</span><span class="w"> </span><span class="n">Stats</span><span class="p">)</span>
+<span class="w">     </span><span class="o">|</span><span class="w">                        </span><span class="n">v</span>
+<span class="o">[</span><span class="n">Eviction Policy Operator</span><span class="o">]</span><span class="w"> </span><span class="o">&lt;</span><span class="c1">--(Memory Pressure Signal)</span>
+</code></pre></div>
+
+<ul>
+<li><strong>Cache as a Memoized Signal</strong>: Page Cache 本质上是一个 <code>scan</code> 算子，它记住了文件内容的最新状态。</li>
+<li><strong>Backpressure</strong>: 当 <code>MemoryPressure</code> 信号升高（红线），Eviction Operator 会向 Page Cache 发送 <code>Shrink</code> 指令。Page Cache 响应地丢弃最久未使用的页（将状态重置为 <code>NotLoaded</code>）。</li>
+<li><strong>Reactive Prefetch</strong>: 我们可以创建一个 <code>AccessPatternStream</code>，分析读取偏移量的模式。如果检测到顺序读，流变换器会自动发出 <code>Preload</code> 事件，提前将磁盘块加载到信号中。</li>
+</ul>
+<h3 id="26">2.6 元数据与日志文件系统</h3>
+<p>传统文件系统（ext4/xfs）通过 Journaling 保证崩溃一致性。在 FRP 架构中，<strong>Journaling 不是为了崩溃恢复而加的补丁，它就是文件系统本身</strong>。</p>
+<ul>
+<li><strong>Write</strong> = 向 Log 追加 Event。</li>
+<li><strong>Fsync</strong> = 等待 Log Stream 的 <code>Persisted</code> 信号。</li>
+<li><strong>Crash Recovery</strong> = 系统重启时，重放 Log Stream 来重建内存中的 Inode 状态树。</li>
+</ul>
+<p>这种设计让文件系统天然具备了 LFS（Log-structured File System）的特性，极其适合闪存（Flash）存储介质。</p>
+<hr />
+<h2 id="3">3. 本章小结</h2>
+<p>本章我们重构了操作系统中最后一块“静态”堡垒——文件系统，将其转化为一个巨大的、持久化的反应式数据库：</p>
+<ol>
+<li><strong>数据即流（Data as Streams）</strong>：文件是时间维度上的字节流，读写操作分别是采样和追加。</li>
+<li><strong>原生通知（Native Notification）</strong>：<code>inotify</code> 不再是外挂，任何对文件的读写都天然产生可供订阅的事件流。</li>
+<li><strong>序列化替代锁（Serialization over Locking）</strong>：利用流的 FIFO 特性解决并发写冲突，利用不可变数据结构解决读写冲突。</li>
+<li><strong>动态拓扑（Dynamic Topology）</strong>：路径解析建立的是实时的依赖关系图，能够自动响应目录树的结构变化。</li>
+</ol>
+<hr />
+<h2 id="4">4. 练习题</h2>
+<h3 id="_1">基础题</h3>
+<h4 id="121touch">练习 12.1：Touch 命令的流式表达</h4>
+<p>设计一个简单的模型，当用户执行 <code>touch file.txt</code> 时，系统中发生了什么？请描述输入流（Input Stream）、中间变换（Transformation）和最终产生的状态变更（State Change）。假设文件已存在。</p>
+<details>
+<summary><strong>参考答案与提示</strong></summary>
+<ul>
+<li><strong>提示</strong>：<code>touch</code> 本质上是一个更新元数据（Metadata）的事件，它不改变文件内容。</li>
+<li><strong>答案</strong>：<ol>
+<li><strong>输入流</strong>：用户 Shell 发送 <code>UpdateMetaEvent(path="file.txt", atime=Now, mtime=Now)</code> 进入 VFS。</li>
+<li><strong>变换 (Transformation)</strong>：<ul>
+<li><strong>Path Resolver</strong>: 将 <code>file.txt</code> 转换为 <code>InodeID(1024)</code>。</li>
+<li><strong>Router</strong>: 将事件路由到 <code>Inode(1024).CommandStream</code>。</li>
+</ul>
+</li>
+<li><strong>状态变更 (State Change)</strong>：<ul>
+<li>Inode 的状态折叠器（State Folder）接收事件。</li>
+<li>更新内存中 Inode 结构体的 <code>mtime/atime</code> 字段。</li>
+<li>该 Inode 的 <code>MetadataSignal</code> 发生变化。</li>
+<li>任何订阅了该文件属性的 UI（如文件管理器）收到推送，刷新显示时间。</li>
+</ul>
+</li>
+<li><strong>副作用</strong>：事件被并行写入 <code>JournalStream</code> 确保持久化。</li>
+</ol>
+</li>
+</ul>
+</details>
+<h4 id="122-cat-tail-f">练习 12.2：实现 <code>cat</code> 与 <code>tail -f</code> 的统一接口</h4>
+<p>在传统 OS 中，<code>cat</code> 读取到 EOF 就退出，<code>tail -f</code> 读取到 EOF 会阻塞等待。请用 FRP 的 <strong>Stream</strong> 语义，设计一个统一的 <code>ReadFile</code> 接口来同时支持这两种模式。</p>
+<details>
+<summary><strong>参考答案与提示</strong></summary>
+<ul>
+<li><strong>提示</strong>：区别在于流何时发送“完成（Completion）”信号。</li>
+<li><strong>答案</strong>：<ul>
+<li><strong>接口设计</strong>：<code>open_stream(inode_id, start_offset) -&gt; Stream&lt;DataChunk&gt;</code></li>
+<li><strong><code>cat</code> 的实现 (Finite Stream)</strong>：<ul>
+<li>调用 <code>open_stream</code>。</li>
+<li>当读取到当前文件末尾（EOF）时，文件系统源发出 <code>Complete</code> 件。</li>
+<li>流正常终止，<code>cat</code> 进程退出。</li>
+</ul>
+</li>
+<li><strong><code>tail -f</code> 的实现 (Infinite Stream)</strong>：<ul>
+<li>调用 <code>open_stream</code>，但带有一个标志 <code>follow=true</code>（或者使用操作符 <code>concat(file_content, file_updates)</code>）。</li>
+<li>当读取到当前 EOF 时，流<strong>不发送</strong> <code>Complete</code>。</li>
+<li>流进入 <code>Idle</code> 状态。</li>
+<li>一旦有新的 <code>AppendEvent</code> 进入 Inode，数据被推送到该流中。</li>
+<li>除非用户按 Ctrl-C（取消订阅），否则流永远不会结束。</li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+</details>
+<h4 id="123">练习 12.3：动态权限变更的传播</h4>
+<p>假设一个文件的权限从 <code>0644</code> (rw-r--r--) 变为 <code>0600</code> (rw-------)。此时，另一个非拥有者进程已经打开了该文件并持有一个 <code>Handle</code>。在 FRP 模型中，如何确保该进程的下一次读取操作被拒绝？</p>
+<details>
+<summary><strong>参考答案与提示</strong></summary>
+<ul>
+<li><strong>提示</strong>：<code>Handle</code> 不应是静态指针，它应该持有对 <code>PermissionSignal</code> 的引用。这被称为 "Revocation"（撤销）。</li>
+<li>
+<p><strong>答案</strong>：</p>
+<ul>
+<li><strong>Handle 的结构</strong>：<code>FileHandle</code> 内部持有一个 <code>PermissionSignal</code> 的订阅，以及当前的 <code>ReaderIdentity</code>。</li>
+<li>
+<p><strong>鉴权算子</strong>：在 <code>read()</code> 操作的数据流管道中，插入一个 <code>gate</code> 算子：
+    <code>stream.gate(PermissionSignal.map(|p| p.allows(user)))</code></p>
+</li>
+<li>
+<p><strong>流程</strong>：</p>
+<ol>
+<li>管理员执行 <code>chmod</code>，<code>Inode</code> 的 <code>PermissionSignal</code> 更新为 <code>0600</code>。</li>
+<li><code>gate</code> 算子检测到信号变化，重新计算 <code>allows(user)</code>，结果为 <code>False</code>。</li>
+<li><code>gate</code> 关闭阀门，不仅阻止后续数据通过，还可以主动向 <code>ReadStream</code> 发送一个 <code>AccessRevokedError</code> 终止流。</li>
+</ol>
+</li>
+<li><strong>结果</strong>：进程下次尝试从该流 <code>pull</code> 数据时，会立即收到错误，即使它之前已经打开了文件。</li>
+</ul>
+</li>
+</ul>
+</details>
+<hr />
+<h3 id="_2">挑战题</h3>
+<h4 id="124atomic-rename">练习 12.4：原子重命名（Atomic Rename）的流处理</h4>
+<p>在 POSIX 中，<code>rename(A, B)</code> 必须是原子的。如果 B 存在，它会被原子替换。这涉及两个目录（源目录和目标目录）的状态变更。如果每个目录都有自己的 Command Stream，如何保证跨流的原子性？</p>
+<details>
+<summary><strong>参考答案与提示</strong></summary>
+<ul>
+<li><strong>提示</strong>：这涉及到分布式事务的微观版本。你需要一个“全局序”或“协调者”。</li>
+<li><strong>答案</strong>：<ul>
+<li><strong>方案：全局拓扑流 (Global Topology Stream)</strong></li>
+<li>为了简化一致性模型，所有涉及目录树结构变更（Rename, Link, Unlink, Mkdir, Rmdir）的操作，不直接发给单个目录的流，而是先发给一个<strong>全局序列化器</strong>（或分区的序列化器）。</li>
+<li><strong>步骤</strong>：<ol>
+<li><code>Rename(A, B)</code> 事件进入 <code>GlobalTopologyStream</code>。</li>
+<li>该流为事件分配一个全局逻辑时间戳 <code>T</code>。</li>
+<li>事件被<strong>分发（Fan-out）</strong>到源目录 A 的流和目标目录 B 的流。</li>
+<li><strong>原子性保证</strong>：由于所有观察者（如文件系统快照逻辑）都遵循时间戳 <code>T</code>。系统状态在 <code>T-1</code> 时 A 存在 B 不存在（或旧 B），在 <code>T</code> 时 A 消失 B 出现（或新 B）。不存在中间状态。</li>
+</ol>
+</li>
+<li>在实现层面，这通常意味着目录项的锁被“流的定序”所取代。</li>
+</ul>
+</li>
+</ul>
+</details>
+<h4 id="125cow">练习 12.5：基于流的写时复制（COW）快照</h4>
+<p>设计一个机制，允许用户瞬间对整个文件系统创建一个“快照”。该快照在之后的时间里是只读的，且不占用额外空间（直到原始数据被修改）。要求使用 FRP 的 <strong>Signal Graph</strong> 结构来描述。</p>
+<details>
+<summary><strong>参考答案与提示</strong></summary>
+<ul>
+<li><strong>提示</strong>：快照本质上是一个分叉（Fork）的流，它忽略之后所有的 Update 事件。</li>
+<li><strong>答案</strong>：<ul>
+<li><strong>模型</strong>：文件系统的当前状态 <code>CurrentFS</code> 定义为 <code>InitialState + scan(EventStream)</code>。</li>
+<li><strong>创建快照</strong>：<ol>
+<li>用户触发 <code>Snapshot</code> 指令，系统捕获当前 EventStream 的序列号（Sequence Number），记为 <code>N</code>。</li>
+<li>创建一个新的虚拟信号 <code>SnapshotFS</code>。</li>
+<li><code>SnapshotFS</code> 的定义逻辑上等于：<code>EventStream.takeUntil(seq &gt; N).fold(InitialState)</code>。</li>
+</ol>
+</li>
+<li><strong>实现优化</strong>：<ul>
+<li>我们当然不会重放历史。实际中，<code>CurrentFS</code> 是由持久化数据结构（如 Merkle Tree 或 B-Tree）支撑的。</li>
+<li><code>Snapshot</code> 仅仅是持有了该树在时刻 <code>N</code> 的根节点引用（Root Reference）。</li>
+<li>由于数据结构是不可变（Immutable）的，新的写入会创建新节点，而老节点（被快照引用的）保持不变。这天然实现了 COW。</li>
+</ul>
+</li>
+<li><strong>FRP 语义</strong>：快照就是一个被 <code>filter</code> 截断了未来输入的流。</li>
+</ul>
+</li>
+</ul>
+</details>
+<h4 id="126">练习 12.6：死锁与环形符号链接</h4>
+<p>在设计反应式文件系统时，符号链接（Symlink）可能导致无限递归的流解析（例如 A 指向 B，B 指向 A）。设计一个 <strong>Operator</strong> 或 <strong>Effect</strong> 策略来检测并中断这种环形依赖。</p>
+<details>
+<summary><strong>参考答案与提示</strong></summary>
+<ul>
+<li><strong>提示</strong>：在解析路径流时，需要携带上下文（Context），不能是无状态的。</li>
+<li><strong>答案</strong>：<ul>
+<li><strong>上下文传播</strong>：<code>PathResolutionStream</code> 中的每个事件不仅包含路径字符串，还携带一个元数据包 <code>Context { visited_inodes: Set&lt;ID&gt;, hop_count: Int }</code>。</li>
+<li><strong>算子逻辑 (The Loop Detector)</strong>：</li>
+</ul>
+</li>
+</ul>
+<div class="codehilite"><pre><span></span><code><span class="c1">// 伪代码算子</span>
+<span class="n">stream</span><span class="p">.</span><span class="n">flatMap</span><span class="p">(</span><span class="o">|</span><span class="n">event</span><span class="o">|</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="n">event</span><span class="p">.</span><span class="n">hop_count</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="n">MAX_SYMLINKS</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="k">return</span><span class="w"> </span><span class="n">Stream</span>::<span class="n">error</span><span class="p">(</span><span class="n">ELOOP</span><span class="p">);</span><span class="w"> </span><span class="c1">// 检测到过深</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="n">event</span><span class="p">.</span><span class="n">visited_inodes</span><span class="p">.</span><span class="n">contains</span><span class="p">(</span><span class="n">current_inode</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="k">return</span><span class="w"> </span><span class="n">Stream</span>::<span class="n">error</span><span class="p">(</span><span class="n">ELOOP</span><span class="p">);</span><span class="w"> </span><span class="c1">// 检测到环</span>
+<span class="w">    </span><span class="p">}</span>
+
+<span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="n">current_inode</span><span class="p">.</span><span class="n">is_symlink</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="kd">let</span><span class="w"> </span><span class="n">target</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">current_inode</span><span class="p">.</span><span class="n">read_link</span><span class="p">();</span>
+<span class="w">        </span><span class="kd">let</span><span class="w"> </span><span class="n">new_ctx</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">event</span><span class="p">.</span><span class="n">ctx</span><span class="p">.</span><span class="n">add</span><span class="p">(</span><span class="n">current_inode</span><span class="p">).</span><span class="n">inc_hop</span><span class="p">();</span>
+<span class="w">        </span><span class="k">return</span><span class="w"> </span><span class="n">resolve_path</span><span class="p">(</span><span class="n">target</span><span class="p">,</span><span class="w"> </span><span class="n">new_ctx</span><span class="p">);</span><span class="w"> </span><span class="c1">// 递归解析，携带新上下文</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="n">Stream</span>::<span class="n">emit</span><span class="p">(</span><span class="n">current_inode</span><span class="p">);</span>
+<span class="p">})</span>
+</code></pre></div>
+
+<div class="codehilite"><pre><span></span><code><span class="o">*</span><span class="w">   </span><span class="o">**</span><span class="n">关键点</span><span class="o">**</span><span class="n">：将递归解析转化为平坦的事件循环，利用带状态的</span><span class="w"> </span><span class="n n-Quoted">`flatMap`</span><span class="w"> </span><span class="n">切断过长的链。</span>
+</code></pre></div>
+
+</details>
+<hr />
+<h2 id="5-gotchas">5. 常见陷阱与错误 (Gotchas)</h2>
+<h3 id="51-event-granularity">5.1 事件粒度过细 (Event Granularity)</h3>
+<ul>
+<li><strong>陷阱</strong>：将文件的<strong>每个字节</strong>修改都作为一个独立的事件发送。例如，用户调用 <code>write(1MB buffer)</code>，如果系统内部将其拆分为 100 万个 <code>ByteChanged</code> 事件。</li>
+<li><strong>后果</strong>：系统吞吐量极低，事件总线过载，垃圾回收（GC）压力剧增。</li>
+<li><strong>调试技巧</strong>：使用 <code>Trace</code> 工具观察事件频率。</li>
+<li><strong>对策</strong>：<ol>
+<li><strong>Chunking</strong>：使用 <code>Page</code> (4KB) 或 <code>Block</code> 作为最小事件负载单位。</li>
+<li><strong>Debounce/Buffer</strong>：引入缓冲算子，将短时间内的多次微小写入（如逐字节写入日志）合并为一个 <code>BlockUpdate</code> 事件后再推送到持久化流。</li>
+</ol>
+</li>
+</ul>
+<h3 id="52-feedback-loops">5.2 反馈回路震荡 (Feedback Loops)</h3>
+<ul>
+<li><strong>陷阱</strong>：某个监控程序（Watcher）监目录 <code>/tmp</code> 的变化，每当检测到文件变化时，它写入一行日志到 <code>/tmp/watch.log</code>。</li>
+<li><strong>后果</strong>：文件变化 -&gt; 触发监控 -&gt; 写入日志 -&gt; 触发文件变化（日志变了）-&gt; ... 无限递归，瞬间填满磁盘或耗尽 CPU。</li>
+<li><strong>调试技巧</strong>：如果 CPU 占用率 100% 且磁盘 IO 飙升，检查是否有递归订阅。</li>
+<li><strong>对策</strong>：<ol>
+<li><strong>递归深度限制</strong>：事件处理链限制最大级联深度。</li>
+<li><strong>源过滤 (Source Filtering)</strong>：监控程序在订阅时应明确排除自身产生的事件，例如 <code>stream.filter(|evt| evt.process_id != self.pid)</code>。</li>
+</ol>
+</li>
+</ul>
+<h3 id="53-metadata-bloat">5.3 内存中的元数据膨胀 (Metadata Bloat)</h3>
+<ul>
+<li><strong>陷阱</strong>：为了实现快速反应，将所有磁盘上的 Inode 都加载为内存中的活跃 Signal 对象。</li>
+<li><strong>后果</strong>：内存耗尽（OOM）。文件系统通常包含数百万个文件，远超内存容量。</li>
+<li><strong>对策</strong>：<strong>Cold Signal (冷信号)</strong> 与 <strong>Lazy Loading</strong>。<ul>
+<li>只有当有活跃的订阅者（如打的文件句柄、正在运行的 <code>ls</code>）时，Inode Signal 才是 Hot 的。</li>
+<li>一旦订阅者归零（RefCount == 0），Signal 应被释放（Dispose），其状态退化回磁盘上的被动数据。这被称为 "Reactive Activation"。</li>
+</ul>
+</li>
+</ul>
+<h3 id="54-async-effect-ordering">5.4 忽视副作用的顺序 (Async Effect Ordering)</h3>
+<ul>
+<li><strong>陷阱</strong>：在流处理链中，假设 <code>write_to_disk</code> 是同步的。</li>
+</ul>
+<div class="codehilite"><pre><span></span><code><span class="n">stream</span><span class="p">.</span><span class="n">map</span><span class="p">(</span><span class="o">|</span><span class="n">data</span><span class="o">|</span><span class="w"> </span><span class="n">write_to_disk</span><span class="p">(</span><span class="n">data</span><span class="p">))</span><span class="w"> </span><span class="c1">// 返回 Future</span>
+<span class="w">      </span><span class="p">.</span><span class="n">map</span><span class="p">(</span><span class="o">|</span><span class="n">_</span><span class="o">|</span><span class="w"> </span><span class="n">notify_user</span><span class="p">(</span><span class="s">&quot;Saved&quot;</span><span class="p">))</span><span class="w">   </span><span class="c1">// 立即执行，不等 Future 完成</span>
+</code></pre></div>
+
+<ul>
+<li><strong>后果</strong>：用户收到“保存成功”通知，拔掉电源，结果数据还没落盘，导致数据丢失。</li>
+<li><strong>对策</strong>：<ul>
+<li>所有的磁盘 I/O 必须显式建模为返回 <code>Future/Promise</code> 的 Effect。</li>
+<li>必须使用 <code>flatMap</code> (在某些语言中叫 <code>then</code> 或 <code>chain</code>) 来确保前一个写操作（Effect）完全完成（Resolved）后，才发出下一个事件。</li>
+<li>只有在收到 <code>JournalPersisted</code> 信号后，才能向用户态返回 <code>write</code> 系统调用的成功状态。</li>
+</ul>
+</li>
+</ul>
+            </article>
+            
+            <nav class="page-nav"><a href="chapter11.html" class="nav-link prev">← 第 11 章：系统调用与通用 I/O：统一异步接口</a><a href="chapter13.html" class="nav-link next">第 13 章：存储栈：块层、NVMe、缓存与持久性 →</a></nav>
+        </main>
+    </div>
+</body>
+</html>

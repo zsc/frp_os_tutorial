@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <base href="./">
+    <title>第 11 章：系统调用与通用 I/O：统一异步接口</title>
+    <link rel="stylesheet" href="assets/style.css">
+    <link rel="stylesheet" href="assets/highlight.css">
+    <script src="assets/script.js" defer></script>
+    <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <script>
+        window.MathJax = {
+            tex: {
+                inlineMath: [['$', '$']],
+                displayMath: [['$$', '$$']],
+                processEscapes: false,
+                packages: {'[+]': ['noerrors', 'ams']}
+            },
+            options: {
+                ignoreHtmlClass: 'tex2jax_ignore',
+                processHtmlClass: 'tex2jax_process'
+            },
+            loader: {
+                load: ['[tex]/noerrors', '[tex]/ams']
+            }
+        };
+    </script>
+</head>
+<body>
+    <div class="container">
+        <nav id="sidebar" class="sidebar">
+            <div class="sidebar-header">
+                <h3>目录</h3>
+                <button id="sidebar-toggle" class="sidebar-toggle">
+                    <span></span>
+                    <span></span>
+                    <span></span>
+                </button>
+            </div>
+            <div class="sidebar-search">
+                <input type="text" id="sidebar-search-input" placeholder="搜索..." autocomplete="off">
+            </div>
+            <div id="tree-container">
+                <nav class="tree-nav" role="tree">
+                    <div class="tree-item " >
+                        <a href="index.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">用 Functional Reactive Programming 重构操作系统</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter1.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 1 章：为什么用 Functional Reactive Programming 重构操作系统</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter2.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 2 章：FRP 基础与内核态实现约束</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter3.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 3 章：操作系统基础回顾与“可重构点”清单</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter4.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 4 章：Reactive Kernel 架构：事件总线 + 状态存储</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter5.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 5 章：时间模型：把“时间”做成一等公民 (chapter5.md)</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter6.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 6 章：执行模型：进程/线程/协程的流语义</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter7.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 7 章：调度器：Reactive Scheduler</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter8.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 8 章：内存管理：压力反馈回路与一致性</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter9.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 9 章：IPC 与同步：用消息流替代锁 (chapter9.md)</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter10.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 10 章：中断、DMA 与设备驱动：把硬件变成流</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item active" >
+                        <a href="chapter11.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 11 章：系统调用与通用 I/O：统一异步接口</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter12.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 12 章：文件系统：把“变化”当作数据源</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter13.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 13 章：存储栈：块层、NVMe、缓存与持久性</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter14.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 14 章：网络栈：从“包处理”到“流处理”</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter15.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 15 章：安全：能力、策略与审计隔离</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter16.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 16 章：资源治理——控制回路、QoS 与能耗管理</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="CLAUDE.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">Untitled</span>
+                        </a>
+                    </div>
+                </nav>
+            </div>
+        </nav>
+        
+        <main class="content">
+            <article>
+                <h1 id="11-io">第 11 章：系统调用与通用 I/O：统一异步接口</h1>
+<h2 id="1">1. 开篇段落</h2>
+<p>在经典的 Unix 哲学中，“一切皆文件”是一个伟大的抽象，但其背后的 API 设计（<code>read/write/ioctl</code>）却深深植根于 70 年代的同步编程模型。当用户进程发起一个 <code>read</code> 系统调用时，本质上是在说：“我暂停运行，CPU 交给你，直到数据准备好再叫醒我。”这种模型在处理成千上万个并发连接时，会导致线程爆炸和上下文切换风暴。</p>
+<p>FRP 操作系统要求我们重新审视这一边界。在我们的设计中，<strong>系统调用不是“函数调用”，而是“消息交换”</strong>。用户态与内核态之间不再通过栈来同步，而是通过两个永不阻塞的流进行通信一个向下的 <code>Request Stream</code>（意图流）和一个向上的 <code>Completion Stream</code>（结果流）。</p>
+<p><strong>本章学习目标</strong>：</p>
+<ol>
+<li><strong>思维转换</strong>：从“发起调用等待结果”转变为“提交意图订阅结果”。</li>
+<li><strong>模型重构</strong>：深入理解并实现基于 Completion（完成通知）的 I/O 模型，对比 Readiness（就绪通知）模型的优劣。</li>
+<li><strong>内存安全</strong>：掌握在异步环境中，跨越特权级边界的缓冲区生命周期管理（Ownership Transfer &amp; Pinning）。</li>
+<li><strong>接口设计</strong>：构建一套通用的、支持背压（Backpressure）和取消（Cancellation）的 I/O 算子库。</li>
+</ol>
+<hr />
+<h2 id="2">2. 文字论述</h2>
+<h3 id="21-syscall-as-effect-stream">2.1 系统调用即“副作用流” (Syscall as Effect Stream)</h3>
+<p>在 FRP 架构中，内核被视为一个巨大的、管理硬件副作用（Side Effects）的“算子”。用户程序不直接操作硬件，而是产生一系列的“副作用描述符”。</p>
+<h4 id="vs-frp">传统 vs FRP 交互图</h4>
+<p><strong>A. 传统同步模型</strong></p>
+<div class="codehilite"><pre><span></span><code>User Thread      Kernel Mode      Hardware
+     |                |              |
+     |--- read() ----&gt;|              |
+     | (Blocked)      |--- CMD -----&gt;|
+     |                | (Waiting)    | &lt;--- Seek/DMA
+     |                |&lt;-- IRQ ------|
+     |&lt;-- return -----|              |
+     | (Resumed)      |              |
+     v                v              v
+</code></pre></div>
+
+<p><strong>B. FRP 异步消息模型</strong></p>
+<div class="codehilite"><pre><span></span><code>User Stream Logic    Syscall Bus (Ring)      Kernel Reactor
+     |                       |                     |
+     |-- emit(ReadReq) -----&gt;| [Req Queue]         |
+     | (Continue work)       |--------------------&gt;| Process Req
+     |                       |                     | Issue DMA -&gt; Hardware
+     |                       |                     | &lt;--- IRQ (Data Ready)
+     |&lt;-- emit(ReadDone) ----| [Compl Queue] &lt;-----| Wrap as Event
+
+     |&lt;-- emit(ReadDone) ----| [Compl Queue] &lt;-----| Wrap as Event
+     |                       |                     |
+
+     v                       v                     v
+</code></pre></div>
+
+<p><strong>Rule of Thumb</strong>：</p>
+<blockquote>
+<p>只要一个操作可能导致 CPU 让出（Yield）或等待外部事件，它在 FRP OS 中就必须被建模为一个<strong>流（Stream）</strong>，绝不能是一个阻塞函数。</p>
+</blockquote>
+<h3 id="22-completion">2.2 为什么选择 Completion 模型？</h3>
+<p>在异步 I/O 的设计历史中，主要有两派观点：</p>
+<ol>
+<li>
+<p><strong>Readiness (e.g., <code>select</code>, <code>epoll</code>, <code>kqueue</code>)</strong></p>
+<ul>
+<li>内核通知：“你可以读了”。</li>
+<li>用户行为：收到通知 -&gt; 发起 <code>read</code> -&gt; 真正的数据拷贝发生。</li>
+<li><strong>缺点</strong>：即使收到通知，<code>read</code> 依然需要执行一次系统调用，且数据拷贝发生在用户线程的时间片内，实际上并不是纯粹的异步。</li>
+</ul>
+</li>
+<li>
+<p><strong>Completion (e.g., Windows IOCP, Linux <code>io_uring</code>)</strong></p>
+<ul>
+<li>用户行为：发起 <code>read</code> 请求，提供缓冲区。</li>
+<li>内核通知：“读完了，数据已经在你的缓冲区里了”。</li>
+<li><strong>优点</strong>：真正实现了 computation 和 data movement 的重叠。</li>
+</ul>
+</li>
+</ol>
+<p><strong>FRP 的选择</strong>：
+FRP 天生契合 <strong>Completion 模型</strong>。因为 <code>Observable</code> 或 <code>Stream</code> 推送给订阅者的是“值”（数据本身），而不是“获取值的能力”。</p>
+<ul>
+<li><code>Readiness</code> 对应的流：<code>Stream&lt;CanReadEvent&gt;</code> -&gt; 用户还需要调用 <code>read()</code>。</li>
+<li><code>Completion</code> 对应的流：<code>Stream&lt;Buffer&gt;</code> -&gt; 数据直接到达，无需额外动作。</li>
+</ul>
+<h3 id="23">2.3 缓冲区管理的挑战：生命周期与所有权</h3>
+<p>这是实现异步 I/O 最棘手的部分。当你调用 <code>socket.read(buf)</code> 后，控制权立即返回。在内核完成填充之前，如果用户态代码释放了 <code>buf</code> 或者修改了 <code>buf</code>，会导致严重的内存破坏或安全漏洞。</p>
+<p><strong>解决方案：所有权转移（Ownership Transfer）</strong></p>
+<p>我们借鉴 Rust 的所有权语义，强制在类型系统中体现控制权的移交。</p>
+<ol>
+<li><strong>提交阶段</strong>：用户构造请求时，必须将 Buffer 的所有权“Move”给内核请求对象。用户变量不再持有该 Buffer 的引用。</li>
+<li><strong>执行阶段</strong>：内核锁定（Pin）该物理页，执行 DMA。此时用户态无法访问该内存（甚至可以通过 MMU 临时取消映射来强制行，但这开销较大，通常依靠约定）。</li>
+<li><strong>完成阶段</strong>：内核通过 <code>CompletionEvent</code> 将 Buffer 的所有权“Move”回给用户。</li>
+</ol>
+<p><strong>ASCII 示意：Buffer 的流浪之旅</strong></p>
+<div class="codehilite"><pre><span></span><code>[User Space]                [Kernel Space]
+    |
+    O (Buffer created)
+    |
+    +--- Move into Request ----&gt; +
+    :                            | (User cannot access)
+    :                            | DMA writes to Buffer
+    :                            |
+    &lt;--- Move back in Result ----+
+    |
+    O (Buffer populated)
+    |
+    X (Process &amp; Drop)
+</code></pre></div>
+
+<h3 id="24-io">2.4 通用 I/O 接口定义</h3>
+<p>我们可以将所有 I/O 设备（Socket, File, Pipe, Serial）抽象为统一的端点（Endpoint）。</p>
+<p><strong>核心接口定义（概念性）</strong>：</p>
+<div class="codehilite"><pre><span></span><code><span class="kd">interface</span><span class="w"> </span><span class="nx">AsyncEndpoint</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="c1">// 读取流：产生数据块</span>
+<span class="w">    </span><span class="c1">// Demand 驱动：下游请求多少，内核读多少</span>
+<span class="w">    </span><span class="nx">source</span><span class="p">()</span><span class="o">:</span><span class="w"> </span><span class="nx">Stream</span><span class="o">&lt;</span><span class="nx">IOBuffer</span><span class="o">&gt;</span><span class="p">;</span>
+
+<span class="w">    </span><span class="c1">// 写入流：接收数据块并写入设备</span>
+<span class="w">    </span><span class="c1">// 返回写入结果（如实际写入字节数</span>
+<span class="w">    </span><span class="nx">sink</span><span class="p">(</span><span class="nx">inputStream</span><span class="o">:</span><span class="w"> </span><span class="kt">Stream</span><span class="o">&lt;</span><span class="nx">IOBuffer</span><span class="o">&gt;</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="nx">Stream</span><span class="o">&lt;</span><span class="nx">WriteResult</span><span class="o">&gt;</span><span class="p">;</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<p><strong>关键算子设计</strong>：</p>
+<ol>
+<li><strong><code>read(size_hint)</code></strong>：基础读取算子。</li>
+<li><strong><code>readExactly(n)</code></strong>：组合算子，内部累积 Buffer 直到满足 n 字节。</li>
+<li><strong><code>lines()</code></strong>：文本流算子，自动寻找换行符并分割 Buffer。</li>
+<li><strong><code>writeAll(data)</code></strong>：保证数据全部写入，处理“部分写入”的情况。</li>
+</ol>
+<h3 id="25-backpressure">2.5 背压（Backpressure）的跨界传递</h3>
+<p>如果没有背压，一个快速的网络连接可能会瞬间耗尽系统的物理内存。FRP OS 的背压必须是<strong>端到端（End-to-End）</strong>的。</p>
+<ul>
+<li><strong>用户态</strong>：使用 Reactive Streams 协议（如 <code>request(n)</code>）。</li>
+<li><strong>边界</strong>：当用户流的 <code>Subscription</code> 请求 n 个数据项时，这个整数 n 会被转换为系统调用参数，增加内核侧该文件描述符的“配额（Credit）”。</li>
+<li><strong>内核态</strong>：内核只有在 Credit &gt; 0 时，才向网卡驱动投递 Receive Descriptor。</li>
+<li><strong>硬件态</strong>：如果内核不投递描符，网卡内部队列变满，硬件发出 Ethernet Pause 帧或丢包（触发 TCP 拥塞控制）。</li>
+</ul>
+<p>这样，用户处理得慢，网线上的包就会变慢。</p>
+<h3 id="26">2.6 复杂场景：取消与超时</h3>
+<p>在同步 I/O 中，中断一个卡住的 <code>read</code> 是很困难的（往往依赖信号 <code>SIGALRM</code>）。在 FRP 中，<strong>取消是第一公民</strong>。</p>
+<p><strong>取消机制</strong>：</p>
+<ol>
+<li>用户流执行 <code>unsubscribe()</code>（可能由 <code>takeUntil</code> 或 <code>timeout</code> 算子触发）。</li>
+<li>运行时向内核环形队列发送 <code>OP_CANCEL(req_id)</code>。</li>
+<li><strong>Best Effort</strong>：<ul>
+<li>如果 DMA 还没开始：内核从队列移除请求，立即返回 <code>CANCELLED</code>。</li>
+<li>如果 DMA 正在进行：内核标记该请求为“孤儿”。DMA 完成后，内核不产生 Completion Event，而是静默回收 Buffer。</li>
+</ul>
+</li>
+</ol>
+<hr />
+<h2 id="3">3. 本章小结</h2>
+<ul>
+<li><strong>交互范式</strong>：系统调用不再是函数调用，而是基于环形队列的异步消息传递（Request/Response Stream）。</li>
+<li><strong>I/O 模型</strong>：采用 <strong>Completion 模型</strong>，数据由内核搬运完成后再通知，最大化 CPU 与 I/O 的重叠。</li>
+<li><strong>内存安全</strong>：必须建立严格的 <strong>Buffer 所有权转移机制</strong>，防止异步竞态条件下的内存破坏。</li>
+<li><strong>流量控制</strong>：背压信号必须穿透用户态与内核态的边界，直接控制驱动层的读取速率。</li>
+<li><strong>取消语义</strong>：取消是异步流的标准操作，内核必须支持对已提交请求的撤回或标记废弃。</li>
+</ul>
+<hr />
+<h2 id="4">4. 练习题</h2>
+<h3 id="_1">基础题</h3>
+<h4 id="111hello-world-file-read">练习 11.1：Hello World File Read</h4>
+<p>编写一个伪代码流程，展示如何打开一个文件 <code>test.txt</code>，读取前 1024 字节，然后关闭文件。必须使用流式操作符，不能出现阻塞代码。</p>
+<details>
+<summary>参考答案</summary>
+<div class="codehilite"><pre><span></span><code><span class="c1">// 假设 open/read/close 都是返回 Stream 的纯函数</span>
+
+<span class="c1">// 1. 打开文件流</span>
+<span class="kd">const</span><span class="w"> </span><span class="nx">fileStream</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nx">fs</span><span class="p">.</span><span class="nx">open</span><span class="p">(</span><span class="s2">&quot;test.txt&quot;</span><span class="p">,</span><span class="w"> </span><span class="nx">O_RDONLY</span><span class="p">);</span>
+
+<span class="c1">// 2. 变换流：打开 -&gt; 读取 -&gt; 关闭</span>
+<span class="nx">fileStream</span><span class="p">.</span><span class="nx">flatMap</span><span class="p">(</span><span class="nx">fd</span><span class="w"> </span><span class="p">=&gt;</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="c1">// 创建一个 1024 字节的 buffer (所有权转移给核)</span>
+<span class="w">    </span><span class="kd">const</span><span class="w"> </span><span class="nx">buf</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nx">Buffer</span><span class="p">.</span><span class="nx">alloc</span><span class="p">(</span><span class="mf">1024</span><span class="p">);</span>
+
+<span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="nx">fs</span><span class="p">.</span><span class="nx">read</span><span class="p">(</span><span class="nx">fd</span><span class="p">,</span><span class="w"> </span><span class="nx">buf</span><span class="p">)</span>
+<span class="w">        </span><span class="p">.</span><span class="nx">take</span><span class="p">(</span><span class="mf">1</span><span class="p">)</span><span class="w"> </span><span class="c1">// 只读一次</span>
+<span class="w">        </span><span class="p">.</span><span class="nx">map</span><span class="p">(</span><span class="nx">result</span><span class="w"> </span><span class="p">=&gt;</span><span class="w"> </span><span class="p">{</span>
+<span class="w">             </span><span class="nx">console</span><span class="p">.</span><span class="nx">log</span><span class="p">(</span><span class="s2">&quot;Read bytes:&quot;</span><span class="p">,</span><span class="w"> </span><span class="nx">result</span><span class="p">.</span><span class="nx">bytes_read</span><span class="p">);</span>
+<span class="w">             </span><span class="k">return</span><span class="w"> </span><span class="nx">result</span><span class="p">.</span><span class="nx">buffer</span><span class="p">;</span><span class="w"> </span><span class="c1">// 拿回 buffer 所有权</span>
+<span class="w">        </span><span class="p">})</span>
+<span class="w">        </span><span class="p">.</span><span class="nx">finalize</span><span class="p">(()</span><span class="w"> </span><span class="p">=&gt;</span><span class="w"> </span><span class="nx">fs</span><span class="p">.</span><span class="nx">close</span><span class="p">(</span><span class="nx">fd</span><span class="p">).</span><span class="nx">subscribe</span><span class="p">());</span><span class="w"> </span><span class="c1">// 流结束时自动关闭 fd</span>
+<span class="p">}).</span><span class="nx">subscribe</span><span class="p">(</span>
+<span class="w">    </span><span class="nx">data</span><span class="w"> </span><span class="p">=&gt;</span><span class="w"> </span><span class="nx">console</span><span class="p">.</span><span class="nx">log</span><span class="p">(</span><span class="s2">&quot;Data:&quot;</span><span class="p">,</span><span class="w"> </span><span class="nx">data</span><span class="p">),</span>
+<span class="w">    </span><span class="nx">err</span><span class="w"> </span><span class="p">=&gt;</span><span class="w"> </span><span class="nx">console</span><span class="p">.</span><span class="nx">error</span><span class="p">(</span><span class="s2">&quot;Error:&quot;</span><span class="p">,</span><span class="w"> </span><span class="nx">err</span><span class="p">)</span>
+<span class="p">);</span>
+</code></pre></div>
+
+</details>
+<h4 id="112-readexactly">练习 11.2：实现 <code>readExactly</code> 算子</h4>
+<p>系统调用 <code>read</code> 可能返回少于请求字节数的数据（Short Read）。请用基础的 <code>read</code> 流组合出一个 <code>readExactly(n)</code> 算子，保证返回 n 字节，否则报错。</p>
+<details>
+<summary>提示与答案</summary>
+<p><strong>提示</strong>：你需要使用 <code>scan</code>（累加状态）或者递归地调用 <code>read</code>。</p>
+<p><strong>参考答案</strong>：</p>
+<div class="codehilite"><pre><span></span><code><span class="kd">function</span><span class="w"> </span><span class="nx">readExactly</span><span class="p">(</span><span class="nx">fd</span><span class="o">:</span><span class="w"> </span><span class="kt">FileDesc</span><span class="p">,</span><span class="w"> </span><span class="nx">n</span><span class="o">:</span><span class="w"> </span><span class="kt">number</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="nx">Stream</span><span class="o">&lt;</span><span class="nx">Buffer</span><span class="o">&gt;</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="nx">Stream</span><span class="p">.</span><span class="nx">create</span><span class="p">(</span><span class="nx">observer</span><span class="w"> </span><span class="p">=&gt;</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="kd">let</span><span class="w"> </span><span class="nx">buffer</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nx">Buffer</span><span class="p">.</span><span class="nx">alloc</span><span class="p">(</span><span class="nx">n</span><span class="p">);</span>
+<span class="w">        </span><span class="kd">let</span><span class="w"> </span><span class="nx">offset</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0</span><span class="p">;</span>
+
+<span class="w">        </span><span class="kd">function</span><span class="w"> </span><span class="nx">loop</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
+<span class="w">            </span><span class="c1">// 计算剩余需要读取的量</span>
+<span class="w">            </span><span class="kd">let</span><span class="w"> </span><span class="nx">slice</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nx">buffer</span><span class="p">.</span><span class="nx">slice</span><span class="p">(</span><span class="nx">offset</span><span class="p">,</span><span class="w"> </span><span class="nx">n</span><span class="p">);</span><span class="w"> </span>
+<span class="w">            </span><span class="c1">// 发起读取请求</span>
+<span class="w">            </span><span class="nx">fs</span><span class="p">.</span><span class="nx">read</span><span class="p">(</span><span class="nx">fd</span><span class="p">,</span><span class="w"> </span><span class="nx">slice</span><span class="p">).</span><span class="nx">subscribe</span><span class="p">({</span>
+<span class="w">                </span><span class="nx">next</span><span class="o">:</span><span class="w"> </span><span class="p">(</span><span class="nx">res</span><span class="p">)</span><span class="w"> </span><span class="p">=&gt;</span><span class="w"> </span><span class="p">{</span>
+<span class="w">                    </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nx">res</span><span class="p">.</span><span class="nx">bytes_read</span><span class="w"> </span><span class="o">===</span><span class="w"> </span><span class="mf">0</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">                        </span><span class="nx">observer</span><span class="p">.</span><span class="nx">error</span><span class="p">(</span><span class="ow">new</span><span class="w"> </span><span class="ne">Error</span><span class="p">(</span><span class="s2">&quot;EOF before filling buffer&quot;</span><span class="p">));</span>
+<span class="w">                        </span><span class="k">return</span><span class="p">;</span>
+<span class="w">                    </span><span class="p">}</span>
+<span class="w">                    </span><span class="nx">offset</span><span class="w"> </span><span class="o">+=</span><span class="w"> </span><span class="nx">res</span><span class="p">.</span><span class="nx">bytes_read</span><span class="p">;</span>
+<span class="w">                    </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nx">offset</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="nx">n</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">                        </span><span class="nx">loop</span><span class="p">();</span><span class="w"> </span><span class="c1">// 递归继续读</span>
+<span class="w">                    </span><span class="p">}</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="p">{</span>
+<span class="w">                        </span><span class="nx">observer</span><span class="p">.</span><span class="nx">next</span><span class="p">(</span><span class="nx">buffer</span><span class="p">);</span><span class="w"> </span><span class="c1">// 完成</span>
+<span class="w">                        </span><span class="nx">observer</span><span class="p">.</span><span class="nx">complete</span><span class="p">();</span>
+<span class="w">                    </span><span class="p">}</span>
+<span class="w">                </span><span class="p">},</span>
+<span class="w">                </span><span class="nx">error</span><span class="o">:</span><span class="w"> </span><span class="p">(</span><span class="nx">err</span><span class="p">)</span><span class="w"> </span><span class="p">=&gt;</span><span class="w"> </span><span class="nx">observer</span><span class="p">.</span><span class="nx">error</span><span class="p">(</span><span class="nx">err</span><span class="p">)</span>
+<span class="w">            </span><span class="p">});</span>
+<span class="w">        </span><span class="p">}</span>
+<span class="w">        </span><span class="nx">loop</span><span class="p">();</span>
+<span class="w">    </span><span class="p">});</span>
+<span class="p">}</span>
+</code></pre></div>
+
+</details>
+<h4 id="113">练习 11.3：超时控制</h4>
+<p>设计一个逻辑，从网络 Socket 读取数据。如果 5秒内没有任何数据到达，抛出 TimeoutError 并取消底层的 Socket 取请求。</p>
+<details>
+<summary>参考答案</summary>
+<div class="codehilite"><pre><span></span><code><span class="kd">const</span><span class="w"> </span><span class="nx">socketSrc</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nx">net</span><span class="p">.</span><span class="nx">connect</span><span class="p">(</span><span class="s2">&quot;example.com:80&quot;</span><span class="p">);</span>
+
+<span class="nx">socketSrc</span><span class="p">.</span><span class="nx">flatMap</span><span class="p">(</span><span class="nx">socket</span><span class="w"> </span><span class="p">=&gt;</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="c1">// timeout(5000) 算子：如果源流在 5s 内没有 emit，则发出 error</span>
+<span class="w">    </span><span class="c1">// 当发出 error 时，整个流链条断裂，触发 unsubscribe</span>
+<span class="w">    </span><span class="c1">// unsubscribe 会向内核发送 CancelOp</span>
+<span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="nx">socket</span><span class="p">.</span><span class="nx">readStream</span><span class="p">().</span><span class="nx">timeout</span><span class="p">(</span><span class="mf">5000</span><span class="p">);</span>
+<span class="p">}).</span><span class="nx">subscribe</span><span class="p">({</span>
+<span class="w">    </span><span class="nx">next</span><span class="o">:</span><span class="w"> </span><span class="kt">packet</span><span class="w"> </span><span class="p">=&gt;</span><span class="w"> </span><span class="nx">process</span><span class="p">(</span><span class="nx">packet</span><span class="p">),</span>
+<span class="w">    </span><span class="nx">error</span><span class="o">:</span><span class="w"> </span><span class="kt">err</span><span class="w"> </span><span class="p">=&gt;</span><span class="w"> </span><span class="nx">console</span><span class="p">.</span><span class="nx">log</span><span class="p">(</span><span class="s2">&quot;Connection timed out or failed&quot;</span><span class="p">,</span><span class="w"> </span><span class="nx">err</span><span class="p">)</span>
+<span class="p">});</span>
+</code></pre></div>
+
+</details>
+<h3 id="_2">挑战题</h3>
+<h4 id="114-pipesplice">练习 11.4：零拷贝 Pipe（Splice 语义）</h4>
+<p>在 Linux 中，<code>splice</code> 可以在两个文件描述符之间移动数据而无需拷贝到用户空间。在 FRP OS 中，如何设计一个 <code>pipeTo</code> 算子，使得 <code>sourceStream.pipeTo(destStream)</code> 能够利用内核的零拷贝特性？</p>
+<details>
+<summary>参考答案</summary>
+<p><strong>设计思路</strong>：</p>
+<ol>
+<li><strong>Handle 传递</strong>：<code>sourceStream</code> 不应该发出 <code>Buffer</code>（包含数据指针），而应该发出 <code>KernelBufferHandle</code>（仅包含内核对象的引用）。</li>
+<li><strong>不透明处理</strong>：用户态代码持有 <code>KernelBufferHandle</code>，但无法解引用读取其内容（防止缺页或缓存不一致）。</li>
+<li><strong>透传</strong>：
+   - Source 产生 <code>Stream&lt;KernelBufferHandle&gt;</code>。
+   - 该流直接连接到 <code>destStream</code> 的输入。
+   - 运行时识别出数据源和目的地都支持“Handle 模式”。</li>
+<li><strong>内核优化</strong>：
+   - 运行时不发起 <code>Read(UserBuf)</code> + <code>Write(UserBuf)</code>。
+   - 运行时发起 <code>SpliceOp(fd_in, fd_out, len)</code>。
+   - 这是一个“元数据流”的操作，数据从未进入用户态内存。</li>
+</ol>
+<p><strong>FRP 签名</strong>：</p>
+<div class="codehilite"><pre><span></span><code><span class="c1">// 特殊优化路径</span>
+<span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nx">source</span><span class="w"> </span><span class="ow">instanceof</span><span class="w"> </span><span class="nx">KernelSource</span><span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="nx">dest</span><span class="w"> </span><span class="ow">instanceof</span><span class="w"> </span><span class="nx">KernelSink</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="nx">Kernel</span><span class="p">.</span><span class="nx">splice</span><span class="p">(</span><span class="nx">source</span><span class="p">.</span><span class="nx">fd</span><span class="p">,</span><span class="w"> </span><span class="nx">dest</span><span class="p">.</span><span class="nx">fd</span><span class="p">);</span>
+<span class="p">}</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="c1">// 降级回普通拷贝模式</span>
+<span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="nx">source</span><span class="p">.</span><span class="nx">map</span><span class="p">(</span><span class="nx">buf</span><span class="w"> </span><span class="p">=&gt;</span><span class="w"> </span><span class="nx">dest</span><span class="p">.</span><span class="nx">write</span><span class="p">(</span><span class="nx">buf</span><span class="p">));</span>
+<span class="p">}</span>
+</code></pre></div>
+
+</details>
+<h4 id="115io-frp">练习 11.5：I/O 优先级的 FRP 表达</h4>
+<p>假设我们有 3 个任务流：<code>Critical</code>（实时信号处理），<code>Interactive</code>（UI 响应），<code>Background</code>（日志压缩）。它们都需要写入同一个磁盘。设计一个调度算子，确保高优先级流总是优先获得磁盘 I/O 槽位。</p>
+<details>
+<summary>参考答案</summary>
+<p>你需要实现一个 <strong>PriorityMerge</strong> 算子。</p>
+<p><strong>逻辑</strong>：</p>
+<ol>
+<li><strong>输入</strong>：接受多个流，每个流附带一个优先级权重。</li>
+<li><strong>内部状态</strong>：维护多个等待队列（HighQ, MidQ, LowQ）和一个“正在进行的请求数”计数器（用于背压）。</li>
+<li><strong>调度循环</strong>：
+   - 当 <code>DiskReady</code> 信号到达（表示可以发送下一个写请求）：
+   - 优先检查 HighQ。如果有，出队发送。
+   - 若 HighQ 空，检查 MidQ。
+   - 若都空，检查 LowQ。</li>
+<li><strong>饥饿防止</strong>：给 LowQ 增加“老化”机制，如果等待太久，临时提升优先级。</li>
+</ol>
+<p><strong>代码形态</strong>：</p>
+<div class="codehilite"><pre><span></span><code><span class="kd">const</span><span class="w"> </span><span class="nx">diskWriter</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nx">Stream</span><span class="p">.</span><span class="nx">priorityMerge</span><span class="p">(</span>
+<span class="w">    </span><span class="p">{</span><span class="w"> </span><span class="nx">stream</span><span class="o">:</span><span class="w"> </span><span class="kt">criticalStream</span><span class="p">,</span><span class="w"> </span><span class="nx">priority</span><span class="o">:</span><span class="w"> </span><span class="kt">100</span><span class="w"> </span><span class="p">},</span>
+<span class="w">    </span><span class="p">{</span><span class="w"> </span><span class="nx">stream</span><span class="o">:</span><span class="w"> </span><span class="kt">uiStream</span><span class="p">,</span><span class="w">       </span><span class="nx">priority</span><span class="o">:</span><span class="w"> </span><span class="kt">50</span><span class="w"> </span><span class="p">},</span>
+<span class="w">    </span><span class="p">{</span><span class="w"> </span><span class="nx">stream</span><span class="o">:</span><span class="w"> </span><span class="kt">logStream</span><span class="p">,</span><span class="w">      </span><span class="nx">priority</span><span class="o">:</span><span class="w"> </span><span class="kt">10</span><span class="w"> </span><span class="p">}</span>
+<span class="p">).</span><span class="nx">bufferedThrottle</span><span class="p">(</span><span class="nx">diskConcurrencyLimit</span><span class="p">);</span>
+</code></pre></div>
+
+</details>
+<h4 id="116-scattergather">练习 11.6：多路复用的 Scatter/Gather</h4>
+<p>设计一个系统调用接口，允许用户一次性提交多个非连续的 Buffer 进行写入（Vectored I/O，如 <code>writev</code>），并在流中表达其完成状态。如果部分 Buffer 写入失败怎么办？</p>
+<details>
+<summary>参考答案</summary>
+<p><strong>请求结构</strong>：
+<code>WriteVReq { fds: [fd1, fd2], buffers: [buf1, buf2, buf3] }</code> (注意：通常 writev 是针对一个 fd 写多个 buf，这里假设是标准的 scatter/gather)。</p>
+<p><strong>流的设计</strong>：</p>
+<ol>
+<li><strong>原子性</strong>：通常 <code>writev</code> 具有原子性语义。</li>
+<li><strong>结果流</strong>：返回 <code>Stream&lt;WriteResult&gt;</code>。</li>
+<li><strong>部分失败</strong>：
+   - 如果是磁盘写满，通常返回“已写入字节数”。
+   - 在 FRP 中，这被视为一个 <code>Success Event</code>（带 <code>bytes_written</code>），但如果 <code>bytes_written &lt; total_len</code>，用户态算子需要决定是重试剩余部分还是报错。</li>
+</ol>
+<p><strong>复杂场景</strong>：如果是向个 socket 写（Multiplexing）：</p>
+<ul>
+<li>应该拆分为多个独立的 Request。</li>
+<li>使用 <code>Stream.zip(req1, req2, ...)</code> 等待所有完成。</li>
+<li>如果其中一个失败，<code>zip</code> 会立即抛出错误，触发其他流的取消（Cancellation）。</li>
+</ul>
+</details>
+<hr />
+<h2 id="5-gotchas">5. 常见陷阱与错误 (Gotchas)</h2>
+<h3 id="51-the-phantom-write">5.1 幽灵写入 (The Phantom Write)</h3>
+<ul>
+<li><strong>现象</strong>：用户复用了 Buffer。比如在循环中：<code>buf.fill(A); write(buf); buf.fill(B); write(buf);</code></li>
+<li><strong>后果</strong>：由于 <code>write</code> 是异步的，第二次 <code>fill(B)</code> 发生时，第一次 <code>write</code> 的内核 DMA 可能还没启动。结果文件里记录了两次 <code>B</code>，或者 <code>A</code> 和 <code>B</code> 的混合乱码。</li>
+<li><strong>调试</strong>：这在传统同步编程中是合法的，但在 FRP 中是致命的。</li>
+<li><strong>防御</strong>：必须每次分配新 Buffer，或者使用“Buffer Pool + 引用计数”，只有当 <code>write</code> 完成归还 Buffer 后，该 Buffer 才能回到池中被再次分配。</li>
+</ul>
+<h3 id="52-backpressure-deadlock">5.2 背压死锁 (Backpressure Deadlock)</h3>
+<ul>
+<li><strong>现象</strong>：<code>socket.read().map(process).write(socket)</code>（Echo Server）。如果 <code>write</code> 速度慢于 <code>read</code>，写缓冲区满，反压导致 <code>read</code> 停止。</li>
+<li><strong>陷阱</strong>：如果这是同一个单线程 Event Loop，且 <code>write</code> 的完成事件依赖于 Loop 继续转动，而 <code>read</code> 的背压逻辑阻塞了 Loop（虽然 FRP 不该阻塞，但错误的实现可能会），就会死锁。</li>
+<li><strong>对策</strong>：确保背压逻辑纯粹是“调整 Credit 计数器”，绝不阻塞线程。</li>
+</ul>
+<h3 id="53-swallowing-errors">5.3 错误吞噬 (Swallowing Errors)</h3>
+<ul>
+<li><strong>现象</strong>：文件读写失败，但 UI 没反应，日志也没报错。</li>
+<li><strong>原因</strong>：流的 <code>subscribe</code> 没有处理 <code>error</code> 回调。在很多 FRP 库中，未捕获的异常会导致流静默终止（Dispose）。</li>
+<li><strong>Rule of Thumb</strong>：所有的副作用流订阅（Subscribe）必须包含 <code>error</code> 处理逻辑，或者使用全局的 <code>UncaughtExceptionHandler</code>。</li>
+</ul>
+<h3 id="54-merge">5.4 滥用 <code>merge</code> 导致乱序</h3>
+<ul>
+<li><strong>现象</strong>：向文件写入 "Header", "Body", "Footer"。使用了 <code>Stream.merge(header$, body$, footer$)</code>。</li>
+<li><strong>后果</strong>：文件内容可能是 "BodyHeaderFooter"。</li>
+<li><strong>原因</strong>：<code>merge</code> 不保证顺序，它按照事件到达时间交错合并。</li>
+<li><strong>对策</strong>：应该使用 <code>Stream.concat(header$, body$, footer$)</code>，它会等待前一个流 <code>complete</code> 后才订阅下一个流。</li>
+</ul>
+            </article>
+            
+            <nav class="page-nav"><a href="chapter10.html" class="nav-link prev">← 第 10 章：中断、DMA 与设备驱动：把硬件变成流</a><a href="chapter12.html" class="nav-link next">第 12 章：文件系统：把“变化”当作数据源 →</a></nav>
+        </main>
+    </div>
+</body>
+</html>

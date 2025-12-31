@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <base href="./">
+    <title>第 10 章：中断、DMA 与设备驱动：把硬件变成流</title>
+    <link rel="stylesheet" href="assets/style.css">
+    <link rel="stylesheet" href="assets/highlight.css">
+    <script src="assets/script.js" defer></script>
+    <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <script>
+        window.MathJax = {
+            tex: {
+                inlineMath: [['$', '$']],
+                displayMath: [['$$', '$$']],
+                processEscapes: false,
+                packages: {'[+]': ['noerrors', 'ams']}
+            },
+            options: {
+                ignoreHtmlClass: 'tex2jax_ignore',
+                processHtmlClass: 'tex2jax_process'
+            },
+            loader: {
+                load: ['[tex]/noerrors', '[tex]/ams']
+            }
+        };
+    </script>
+</head>
+<body>
+    <div class="container">
+        <nav id="sidebar" class="sidebar">
+            <div class="sidebar-header">
+                <h3>目录</h3>
+                <button id="sidebar-toggle" class="sidebar-toggle">
+                    <span></span>
+                    <span></span>
+                    <span></span>
+                </button>
+            </div>
+            <div class="sidebar-search">
+                <input type="text" id="sidebar-search-input" placeholder="搜索..." autocomplete="off">
+            </div>
+            <div id="tree-container">
+                <nav class="tree-nav" role="tree">
+                    <div class="tree-item " >
+                        <a href="index.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">用 Functional Reactive Programming 重构操作系统</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter1.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 1 章：为什么用 Functional Reactive Programming 重构操作系统</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter2.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 2 章：FRP 基础与内核态实现约束</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter3.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 3 章：操作系统基础回顾与“可重构点”清单</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter4.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 4 章：Reactive Kernel 架构：事件总线 + 状态存储</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter5.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 5 章：时间模型：把“时间”做成一等公民 (chapter5.md)</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter6.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 6 章：执行模型：进程/线程/协程的流语义</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter7.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 7 章：调度器：Reactive Scheduler</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter8.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 8 章：内存管理：压力反馈回路与一致性</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter9.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 9 章：IPC 与同步：用消息流替代锁 (chapter9.md)</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item active" >
+                        <a href="chapter10.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 10 章：中断、DMA 与设备驱动：把硬件变成流</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter11.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 11 章：系统调用与通用 I/O：统一异步接口</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter12.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 12 章：文件系统：把“变化”当作数据源</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter13.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 13 章：存储栈：块层、NVMe、缓存与持久性</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter14.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 14 章：网络栈：从“包处理”到“流处理”</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter15.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 15 章：安全：能力、策略与审计隔离</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter16.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 16 章：资源治理——控制回路、QoS 与能耗管理</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="CLAUDE.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">Untitled</span>
+                        </a>
+                    </div>
+                </nav>
+            </div>
+        </nav>
+        
+        <main class="content">
+            <article>
+                <h1 id="10-dma">第 10 章：中断、DMA 与设备驱动：把硬件变成流</h1>
+<h2 id="101">10.1 核心范式转变：硬件即流</h2>
+<p>在编写 FRP 风格的驱动之前，我们需要改变对硬件的认知模型。</p>
+<h3 id="1011-vs-frp">10.1.1 传统视角 vs FRP 视角</h3>
+<ul>
+<li><strong>传统视角（被动与中断）</strong>：硬件是一块寄存器集合。CPU 发送指令，然后“等待”硬件成（忙轮询或睡眠）。当硬件完成时，它通过中断“打断”CPU，强迫 CPU 跳转到 ISR 上下文执行代码。这种模式迫使开发者在两个极其不同的上下文（中断上下文 vs 进程上下文）之间通过锁来同步数据。</li>
+<li><strong>FRP 视角（主动流）</strong>：硬件是一个<strong>独立的主体</strong>。<ol>
+<li><strong>输入流（Downstream）</strong>：CPU 并不“操作”硬件，而是向硬件的<strong>命令流</strong>（Command Stream）发送请求。</li>
+<li><strong>输出流（Upstream）</strong>：硬件并不“打断”逻辑，它是<strong>事件流</strong>（Event Stream）的生产者。中断只是通知流中有新数据的信号。</li>
+</ol>
+</li>
+</ul>
+<h3 id="1012">10.1.2 驱动架构的分层</h3>
+<p>在 Reactive Kernel 中，驱动不再是一大块代码，而是分为三个清晰的阶段：</p>
+<div class="codehilite"><pre><span></span><code>       [ Physical World ]
+              ^
+              | (Electrical Signals / DMA)
+              v
++-----------------------------+
+| 1. Capture Layer (ISR)      |  &lt;-- 极简，无逻辑，不可阻塞
+|    Subject.next(RawEvent)   |
++-----------------------------+
+              |
+              v (Stream&lt;RawEvent&gt;)
++-----------------------------+
+| 2. Transform Layer (Logic)  |  &lt;-- 纯函数，状态机，协议解析
+|    map/filter/scan/buffer   |  &lt;-- 运行在普通的内核线程池中
++-----------------------------+
+              |
+              v (Stream&lt;ParsedPacket&gt;)
++-----------------------------+
+| 3. Effect Layer (Consumer)  |  &lt;-- 只有这里会对系统状态产生副作用
+|    NetworkStack / FS / ...  |
++-----------------------------+
+</code></pre></div>
+
+<hr />
+<h2 id="102-isr">10.2 中断处理：ISR 的消亡与重生</h2>
+<p>在传统 OS 中，为了性能，我们把逻辑拆分为 Top Half（硬中断，关闭中断）和 Bottom Half（软中断，开启中断）。在 FRP 中，这种区分自然地映射为 <strong>Stream Source</strong> 与 <strong>Stream Operator</strong>。</p>
+<h3 id="1021-isr">10.2.1 黄金法则：ISR 零逻辑</h3>
+<p><strong>Rule of Thumb #1</strong>：FRP 内核中的 ISR（中断服务例程）除了<strong>发布事件</strong>和<strong>必要的硬件 ACK</strong> 之外，不应做任何事情。</p>
+<p>ISR 伪代码逻辑：</p>
+<ol>
+<li><strong>ACK</strong>：读取并清除硬件中断状态位（防止硬件死循环触发中断）。</li>
+<li><strong>Mask</strong>（可选）：如果使用 NAPI 模式，屏蔽该中断。</li>
+<li><strong>Emit</strong>：将硬件状态字（Status Word）推送到对应的 <code>GlobalEventBus</code> 或 <code>DeviceSubject</code>。</li>
+</ol>
+<h3 id="1022">10.2.2 调度器的介入</h3>
+<p>一旦 ISR 执行了 <code>Subject.next(event)</code>，硬件上下文的任务就结束了。接下来的流变换（Operator）由<strong>调度器（Scheduler）</strong>接管。</p>
+<ul>
+<li><strong>传统 Softirq</strong> $\rightarrow$ <strong>高优先级流</strong>：对于网卡接收等高频事件，流的订阅者被标记为高优先级，调度器会优先在当前核心唤醒处理线程。</li>
+<li><strong>传统 Workqueue</strong> $\rightarrow$ <strong>普通流</strong>：对于磁盘 IO 完成等允许睡眠的事件，流的处理被分派到普通工作窃取队列中。</li>
+</ul>
+<p>这种设计将“何时执行”（调度策略）与“执行什么”（业务逻辑）彻底解耦。</p>
+<hr />
+<h2 id="103-dma">10.3 DMA 与环形缓冲区：异步副作用管理</h2>
+<p>DMA（直接存访问）是高性能 IO 的基石。它允许硬件直接读写 RAM。在 FRP 中，DMA 是最复杂的场景，因为它涉及<strong>资源所有权的转移</strong>。</p>
+<h3 id="1031">10.3.1 所有权流转模型</h3>
+<p>当我们将一块内存交给 DMA 时，CPU <strong>绝对不能</strong>再触碰它，直到硬件归还所有权。</p>
+<p>我们建立两个流来形成闭环：</p>
+<ol>
+<li>
+<p><strong>Submission Stream (Tx)</strong>：包含 <code>MemoryRegion</code> 的事件流。</p>
+<ul>
+<li><strong>Side Effect</strong>：在流的末端（Sink），将物理地址写入硬件寄存器，并“Ring Doorbell”通知硬件。</li>
+<li><strong>Resource Guard</strong>：流经过时，增加内存页的引用计数（Pinning），防止被 Swap 出去。</li>
+</ul>
+</li>
+<li>
+<p><strong>Completion Stream (Rx)</strong>：硬件完成操作后的通知流。</p>
+<ul>
+<li><strong>Source</strong>：中断触发。</li>
+<li><strong>Cleanup</strong>：流处理逻辑包含 <code>unpin</code> 操作，释放或回收内存。</li>
+</ul>
+</li>
+</ol>
+<h3 id="1032-ring-buffer">10.3.2 环形缓冲区（Ring Buffer）的流式抽象</h3>
+<p>硬件通常使用环形队列来管理 DMA 描述符。</p>
+<ul>
+<li><strong>硬件指针 (Head)</strong>：硬件更新，表示硬件处理到了哪里。</li>
+<li><strong>软件指针 (Tail)</strong>：软件更新，表示软件提交到了哪里。</li>
+</ul>
+<p>在 FRP 中，我们将 Ring Buffer 视为一个 <strong>Windowed Stream</strong>：</p>
+<div class="codehilite"><pre><span></span><code>Stream View:
+[Desc 0] [Desc 1] [Desc 2] ... [Desc N] ... (无限序列)
+
+Physical View (Ring):
+Buffer[0..Size]
+
+Mapping Operator:
+.map((event, index) =&gt; {
+    physical_index = index % RING_SIZE;
+    write_descriptor(physical_index, event);
+    update_tail_register(physical_index); // Side Effect
+})
+</code></pre></div>
+
+<p><strong>Gotcha</strong>：必须小心处理“回绕（Wrap-around）”和“满（Full）”的状态。如果 <code>Submission Stream</code> 太快，超过了 <code>Completion Stream</code> 的回收速度，流必须<strong>背压（Backpressure）</strong>，暂停上游的发射。</p>
+<hr />
+<h2 id="104">10.4 驱动生命周期：状态机模式</h2>
+<p>驱动不仅处理数据，还要管理设备状态（如初始化、挂起、错误恢复）。不要使用散落在各处的 <code>is_initialized</code> 布尔标志，使用 FRP 的 <strong>State Machine</strong>。</p>
+<h3 id="1041-scan">10.4.1 用 <code>scan</code> 构建状态机</h3>
+<p>定义设备状态：
+<code>State = Detached | Probing | Idle | Active | Suspended | Error</code></p>
+<p>定义控制事件：
+<code>Event = Plug | Unplug | ErrorIRQ | PacketArrived | PowerSaveTimer | Wakeup</code></p>
+<p>驱动核心逻辑就是一行代码：</p>
+<div class="codehilite"><pre><span></span><code>DriverStateStream = ControlEventStream.scan(InitialState, (state, event) =&gt; Transition(state, event));
+</code></pre></div>
+
+<h3 id="1042">10.4.2 示例：热插拔与错误恢复</h3>
+<div class="codehilite"><pre><span></span><code>Transition Function:
+(Probing, InitSuccess) -&gt; Idle
+(Idle, PacketArrived)  -&gt; Active
+(Active, Timeout)      -&gt; Idle
+(Any, HardwareError)   -&gt; Error
+(Error, ResetSuccess)  -&gt; Idle  &lt;-- 自动恢复逻辑
+(Any, Unplug)          -&gt; Detached
+</code></pre></div>
+
+<p>这种模式使得驱动程序的逻辑<strong>可测试</strong>且<strong>可视化</strong>。我们可以通过向流中注入模拟事件序列，验证驱动是否会在特定错误组合下死锁。</p>
+<hr />
+<h2 id="105-napi">10.5 高性能模式：NAPI 与流切换</h2>
+<p>在高速网络（10Gbps+）中，每个包一个中断会杀死 CPU（Livelock）。Linux 使用 NAPI（混合中断与轮询）。FRP 处理这种模式切换（Switching）异常优雅。</p>
+<h3 id="1051-switchlatest">10.5.1 <code>switchLatest</code> 算子</h3>
+<p>我们定义两种源流：</p>
+<ol>
+<li><strong>IRQ_Source</strong>：基于中断，一次一个事件。</li>
+<li><strong>Poll_Source</strong>：基于定时器，一次从 DMA Ring 批量拉取多个事件。</li>
+</ol>
+<p>我们需要一个 <strong>Strategy Signal（策略信号）</strong>，根据当前负载（Load）决定使用哪个源。</p>
+<div class="codehilite"><pre><span></span><code>// 负载信号：基于最近 10ms 的包数量计算
+LoadSignal = PacketStream.window(10ms).map(count =&gt; count &gt; Threshold ? High : Low);
+
+// 最终的数据包流
+ActualPacketStream = LoadSignal.map(mode =&gt; {
+    if (mode == High) {
+        DisableIRQ();
+        return Poll_Source; // 切换到轮询流
+    } else {
+        EnableIRQ();
+        return IRQ_Source;  // 切换到中断流
+    }
+}).switchLatest();
+</code></pre></div>
+
+<p><strong>Rule of Thumb #2</strong>：当系统负载过高时，<strong>丢弃（Drop）</strong>必须发生在流水线的最前端（甚至在硬件层）。流的背压机制应该能传播到网卡驱动，使其直接丢包或通过 Pause Frame 通知交换机。</p>
+<hr />
+<h2 id="106-gotchas">10.6 驱动开发中的常见陷阱 (Gotchas)</h2>
+<h3 id="1-isr-allocation-in-isr">1. <strong>ISR 中的分配（Allocation in ISR）</strong></h3>
+<ul>
+<li><strong>错误</strong>：在 <code>Source</code> 的 <code>map</code> 操作中 <code>new Event()</code>，但这实际上是在中断上下文中运行。</li>
+<li><strong>后果</strong>：内存分配器可能试图获取锁或睡眠，导致内核 Panic。</li>
+<li><strong>解法</strong>：使用 <strong>Pre-allocated Object Pools（对象池）</strong>。ISR 只是填充池中对象的字段，并将其指针推入流。</li>
+</ul>
+<h3 id="2-cache-coherency">2. <strong>缓存一致性（Cache Coherency）</strong></h3>
+<ul>
+<li><strong>错误</strong>：CPU 写入命令到 RAM，然后通知设备。但数据还在 CPU 的 L1 Cache 中，设备通过 DMA 读到了内存中的旧数据。</li>
+<li><strong>解法</strong>：FRP 链中的 Effect 必须显式包含 <code>dma_sync_for_device</code>。这应建模为流的一个必然副作用，甚至可以将其封装在 <code>DmaWriter</code> 算子内部，对开发者透明。</li>
+</ul>
+<h3 id="3-out-of-order-execution">3. <strong>乱序执行（Out-of-Order Execution）</strong></h3>
+<ul>
+<li><strong>错误</strong>：编译器或 CPU 为了优化，重排了“写数据”和“写控制寄器（Doorbell）”的指令顺序。</li>
+<li><strong>解法</strong>：在流的 Side Effect 阶段，必须使用 <strong>Memory Barriers（内存屏障）</strong>。在 FRP 算子实现层面，确保 <code>Emit(Data)</code> 和 <code>Emit(Trigger)</code> 之间有屏障保护。</li>
+</ul>
+<hr />
+<h2 id="107">10.7 本章小结</h2>
+<ol>
+<li><strong>中断即消息</strong>：ISR 被降级为极简的消息发布者。</li>
+<li><strong>DMA 即异步流</strong>：利用 Request/Response 流模型管理 DMA 内存的所有权生命周期。</li>
+<li><strong>状态显式化</strong>：使用 <code>scan</code> 算子维护驱动状态，替代散乱的标志位。</li>
+<li><strong>动态策略</strong>：使用 <code>switchLatest</code> 在中断模式和轮询模式间无缝切换，解决中断风暴。</li>
+</ol>
+<hr />
+<h2 id="108">10.8 练习题</h2>
+<h3 id="_1">基础题</h3>
+<details>
+<summary><strong>习题 1：按键防抖（Debounce）</strong></summary>
+<p><strong>场景</strong>：GPIO 中断检测物理按键。按下时，电压会抖动多次，产生一串中断。
+<strong>任务</strong>：使用 FRP 操作符，将原始中断流 <code>RawIntStream</code> 转换为干净的 <code>KeyPressStream</code>。要求：滤除间隔小于 20ms 的动。</p>
+<details>
+<summary><strong>参考答案</strong></summary>
+<p>使用 <code>debounceTime</code> 或 <code>throttleTime</code> 算子。</p>
+<div class="codehilite"><pre><span></span><code>CleanStream = RawIntStream
+    .map(read_gpio_level)       // 1. 读取当前电平 (High/Low)
+    .distinctUntilChanged()     // 2. 只有电平变化才通过
+    .debounceTime(20ms)         // 3. 必须稳定保持 20ms 才发射
+    .filter(level =&gt; level == 1); // 4. 只关心按下事件
+</code></pre></div>
+
+</details>
+</details>
+<details>
+<summary><strong>习题 2：简单的 UART 接收器</strong></summary>
+<p><strong>场景</strong>：UART 串口每收到一个字节产生一个中断。
+<strong>任务</strong>：设计一个流，累积字符，直到遇到换行符 <code>\n</code>，然后发射整个字符串。</p>
+<details>
+<summary><strong>参考答案</strong></summary>
+<p>这需要状态累积。</p>
+<div class="codehilite"><pre><span></span><code>CharStream = UART_IRQ_Source.map(read_char);
+
+LineStream = CharStream.scan({buf: &quot;&quot;, ready: false}, (acc, char) =&gt; {
+    if (char == &#39;\n&#39;) {
+        return {buf: acc.buf, ready: true}; // 标记完成
+    } else {
+        return {buf: acc.buf + char, ready: false};
+    }
+})
+.filter(acc =&gt; acc.ready) // 只通过已完成的行
+.map(acc =&gt; {
+    // 副作用：需要在发射后清空内部 buffer，
+    // 这里简化模型，实际 scan 可能需要更复杂的重置逻辑，
+    // 或者使用 buffer(boundaryStream) 算子。
+    return acc.buf; 
+});
+</code></pre></div>
+
+<p>更优雅的方式是使用 <code>buffer</code> 算子配合一个只发射 <code>\n</code> 的辅助流。</p>
+</details>
+</details>
+<details>
+<summary><strong>习题 3：看门狗（Watchdog）流</strong></summary>
+<p><strong>场景</strong>：硬件有一个心跳要求。如果 CPU 超过 1秒 不“喂狗”（写寄存器），硬件会复位系统。
+<strong>任务</strong>：设计一个 FRP 结构，确保只要系统主循环还在运行，就自动喂狗。</p>
+<details>
+<summary><strong>参考答案</strong></summary>
+<p>使用 <code>interval</code> 和 <code>sample</code>。</p>
+<div class="codehilite"><pre><span></span><code>// 系统健康信号，例如每完成一个主要任务发射一次
+SystemHealthStream = ...; 
+
+// 每 500ms 尝试喂狗
+FeedDogStream = timer(500ms).withLatestFrom(SystemHealthStream)
+    .filter(([_, lastHealthTime]) =&gt; now() - lastHealthTime &lt; 200ms) 
+    // 只有当最近 200ms 内系统是健康的，才喂狗
+    .map(() =&gt; write_watchdog_register());
+</code></pre></div>
+
+<p>这比在死循环里喂狗更安全，因为如果 <code>SystemHealthStream</code> 停止（死锁），喂狗也会停止，系统将正确复位。</p>
+</details>
+</details>
+<h3 id="_2">挑战题</h3>
+<details>
+<summary><strong>习题 4：DMA 完成与超时竞争（Race Condition）</strong></summary>
+<p><strong>场景</strong>：你发出一个 DMA 请求，期待 100ms 内完成。如果超时，必须取消 DMA 并报错。但在超时回调执行的一瞬间，DMA 完成中断可能正好到达。
+<strong>任务</strong>：使用 FRP 算子（如 <code>race</code>, <code>takeUntil</code>）设计一个无竞态的请求处理流。</p>
+<details>
+<summary><strong>参考答案</strong></summary>
+<div class="codehilite"><pre><span></span><code>function performDmaRequest(req) {
+    // 1. 定义完成流
+    const completion$ = HardwareInterruptStream
+        .filter(id =&gt; id == req.id)
+        .take(1); // 取一次
+
+    // 2. 定义超时流
+    const timeout$ = timer(100ms)
+        .map(() =&gt; { throw new Error(&quot;DMA Timeout&quot;); });
+
+    // 3. 竞争
+    return merge(completion$, timeout$)
+        .take(1) // 谁先到取谁，自动取消另一个流的订阅
+        .finally(() =&gt; {
+            // 资源清理：无论成功还是超时，确保解绑内存
+            unpin_memory(req.buffer);
+        });
+}
+</code></pre></div>
+
+<p>FRP 的 <code>take(1)</code> 会自动 unsubscribe 输掉的那个流，如果超时先到，completion 流被取消（忽略后续中断）；如果中断先到，timer 被取消。</p>
+</details>
+</details>
+<details>
+<summary><strong>习题 5：流式背压控制（Backpressure Implementation）</strong></summary>
+<p><strong>场景</strong>：用户态写入速度远快于磁盘 IO 速度。
+<strong>任务</strong>：设计一个机制，当内核的 <code>DirtyPageCount</code> 信号超过高水位线时，阻塞（或暂停）用户态的 <code>WriteSyscallStream</code>。</p>
+<details>
+<summary><strong>参考答案</strong></summary>
+<p>这不是简单的流变换，这涉及到跨层协调。</p>
+<ol>
+<li><strong>信号</strong>：<code>PressureSignal = DirtyPageCount.map(c =&gt; c &gt; HighWatermark ? PAUSE : RESUME)</code>。</li>
+<li><strong>控制</strong>：用户态 <code>WriteSyscallStream</code> 必须是一个 <strong>Pull-based</strong> 或 <strong>Controlled</strong> Stream。</li>
+<li><strong>实现</strong>：<ul>
+<li>在系统调用入口，检查 <code>PressureSignal</code>。</li>
+<li>如果是 <code>PAUSE</code>，不直接执行写操作，而是将当前任务挂起到一个 <code>WaitQueue</code> 中。</li>
+<li>当 <code>PressureSignal</code> 变为 <code>RESUME</code> 时，触发 <code>WaitQueue</code> 作为一个新的 Event Source，重新注入任务。</li>
+<li>在 FRP 中，这可以用 <code>pausable</code> 算子或 <code>windowToggle</code> 建模。</li>
+</ul>
+</li>
+</ol>
+</details>
+</details>
+<details>
+<summary><strong>习题 6：优先级反转的流式解法</strong></summary>
+<p><strong>场景</strong>：低优先级流（日志）和高优先级流（网络心跳）共享同一个 I2C 总线（需要互斥）。如果不加锁，如何保证高优先级流不被无限期阻塞？
+<strong>提示</strong>：思考“单一消费者”模式。</p>
+<details>
+<summary><strong>参考答案</strong></summary>
+<p>将 I2C 控制器建模为一个 <strong>Actor</strong> 或 <strong>Single Stream Consumer</strong>。</p>
+<ol>
+<li><strong>Merge</strong>：<code>RequestStream = merge(NetworkHeartbeat$, LogWrite$)</code>。</li>
+<li><strong>Priority Queue</strong>：在 <code>RequestStream</code> 和实际硬件执行之间，插入一个<strong>优先级缓冲算子（PriorityBufferOperator）</strong>。<ul>
+<li>它不是简单的 FIFO。</li>
+<li>它根据请求的 QoS 标签排序。</li>
+</ul>
+</li>
+<li><strong>Execution</strong>：驱动从这个 Buffer 中拉取（Pull）请求执行。</li>
+<li><strong>Result</strong>：执行结果通过每个请求附带的 <code>Promise/Future</code> 返回给原流。</li>
+</ol>
+<p>这样，即使 Log流 积压了 100 个请求，一旦 Heartbeat 请求进入 Buffer，它会插队到最前面，并在上一个 Log 请求完成后立即执行。无锁，无优先级反转。</p>
+</details>
+</details>
+            </article>
+            
+            <nav class="page-nav"><a href="chapter9.html" class="nav-link prev">← 第 9 章：IPC 与同步：用消息流替代锁 (chapter9.md)</a><a href="chapter11.html" class="nav-link next">第 11 章：系统调用与通用 I/O：统一异步接口 →</a></nav>
+        </main>
+    </div>
+</body>
+</html>

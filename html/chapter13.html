@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <base href="./">
+    <title>第 13 章：存储栈：块层、NVMe、缓存与持久性</title>
+    <link rel="stylesheet" href="assets/style.css">
+    <link rel="stylesheet" href="assets/highlight.css">
+    <script src="assets/script.js" defer></script>
+    <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <script>
+        window.MathJax = {
+            tex: {
+                inlineMath: [['$', '$']],
+                displayMath: [['$$', '$$']],
+                processEscapes: false,
+                packages: {'[+]': ['noerrors', 'ams']}
+            },
+            options: {
+                ignoreHtmlClass: 'tex2jax_ignore',
+                processHtmlClass: 'tex2jax_process'
+            },
+            loader: {
+                load: ['[tex]/noerrors', '[tex]/ams']
+            }
+        };
+    </script>
+</head>
+<body>
+    <div class="container">
+        <nav id="sidebar" class="sidebar">
+            <div class="sidebar-header">
+                <h3>目录</h3>
+                <button id="sidebar-toggle" class="sidebar-toggle">
+                    <span></span>
+                    <span></span>
+                    <span></span>
+                </button>
+            </div>
+            <div class="sidebar-search">
+                <input type="text" id="sidebar-search-input" placeholder="搜索..." autocomplete="off">
+            </div>
+            <div id="tree-container">
+                <nav class="tree-nav" role="tree">
+                    <div class="tree-item " >
+                        <a href="index.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">用 Functional Reactive Programming 重构操作系统</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter1.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 1 章：为什么用 Functional Reactive Programming 重构操作系统</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter2.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 2 章：FRP 基础与内核态实现约束</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter3.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 3 章：操作系统基础回顾与“可重构点”清单</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter4.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 4 章：Reactive Kernel 架构：事件总线 + 状态存储</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter5.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 5 章：时间模型：把“时间”做成一等公民 (chapter5.md)</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter6.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 6 章：执行模型：进程/线程/协程的流语义</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter7.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 7 章：调度器：Reactive Scheduler</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter8.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 8 章：内存管理：压力反馈回路与一致性</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter9.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 9 章：IPC 与同步：用消息流替代锁 (chapter9.md)</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter10.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 10 章：中断、DMA 与设备驱动：把硬件变成流</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter11.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 11 章：系统调用与通用 I/O：统一异步接口</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter12.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 12 章：文件系统：把“变化”当作数据源</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item active" >
+                        <a href="chapter13.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 13 章：存储栈：块层、NVMe、缓存与持久性</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter14.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 14 章：网络栈：从“包处理”到“流处理”</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter15.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 15 章：安全：能力、策略与审计隔离</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter16.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 16 章：资源治理——控制回路、QoS 与能耗管理</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="CLAUDE.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">Untitled</span>
+                        </a>
+                    </div>
+                </nav>
+            </div>
+        </nav>
+        
+        <main class="content">
+            <article>
+                <h1 id="13-nvme">第 13 章：存储栈：块层、NVMe、缓存与持久性</h1>
+<h2 id="1">1. 开篇</h2>
+<p>在操作系统内核中，<strong>块设备层（Block Layer）</strong> 往往是性能瓶颈与复杂度的集中地。传统的 Linux 块层经历了从单队列（request_queue）到多队列（blk-mq）的演进，其核心逻辑充斥着锁、复杂的电梯调度算法（Elevator Algorithm）以及回调地狱（callback hell）。</p>
+<p>在 FRP 的视角下，存储栈不再是一个“存储请求并等待回调”的状态机，而是一个<strong>受控的、高并发的、具备背压能力的流式处理管线</strong>。</p>
+<ul>
+<li><strong>输入</strong>：来自文件系统或交换分区的 <code>IORequest</code> 事件流。</li>
+<li><strong>输出</strong>：来自硬件的 <code>IOCompletion</code> 事件流。</li>
+<li><strong>中间变换</strong>：调度（排序）、合并（Batching）、RAID 逻辑（组合）、加密（Map）。</li>
+</ul>
+<p>本章我们将重构块层，利用 FRP 的特性实现一个天然支持 NVMe 多队列、自动感知内存压力并进行回写的现代存储栈。</p>
+<p><strong>本章学习目标</strong>：</p>
+<ol>
+<li><strong>管线化设计</strong>：将复杂的 <code>bio</code> 生命周期拆解为清晰的 Stream Operator 链。</li>
+<li><strong>NVMe 并发模型</strong>：如何用 FRP 的拓扑结构（Topology）映射 NVMe 的 SQ/CQ 硬件队列。</li>
+<li><strong>反应式回写（Reactive Writeback）</strong>：利用 <code>Signal</code>（连续信号）实现基于 PID 控制的脏页回写策略。</li>
+<li><strong>组合式 RAID</strong>：用基础算子（<code>zip</code>, <code>race</code>, <code>map</code>）构建 RAID 0/1/5 逻辑。</li>
+<li><strong>一致性屏障</strong>：如何在异步流中实现 <code>FLUSH</code>/<code>FUA</code> 语义。</li>
+</ol>
+<hr />
+<h2 id="2-bio-event-stream">2. 核心架构：从 Bio 到 Event Stream</h2>
+<p>在传统内核中，<code>struct bio</code> 是核心数据结构，它在各层之间传递，并在完成时通过 <code>bi_end_io</code> 回调通知上层。在 FRP 内核中，我们废弃回调，改用 <strong>Request/Response Streams</strong>。</p>
+<h3 id="21">2.1 存储事件定义</h3>
+<p>我们定义两种核心事件类型：</p>
+<div class="codehilite"><pre><span></span><code><span class="c1">// 这是一个流事件，不是简单的结构体</span>
+<span class="k">struct</span> <span class="nc">IORequest</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="n">op</span>: <span class="nc">OpCode</span><span class="p">,</span><span class="w">           </span><span class="c1">// READ, WRITE, FLUSH, DISCARD</span>
+<span class="w">    </span><span class="n">lba</span>: <span class="kt">u64</span><span class="p">,</span><span class="w">             </span><span class="c1">// 逻辑块地址</span>
+<span class="w">    </span><span class="n">len</span>: <span class="kt">u32</span><span class="p">,</span><span class="w">             </span><span class="c1">// 长度</span>
+<span class="w">    </span><span class="n">buffer</span>: <span class="nc">DMAHandle</span><span class="p">,</span><span class="w">    </span><span class="c1">// 零拷贝的内存句柄（拥有所有权）</span>
+<span class="w">    </span><span class="n">priority</span>: <span class="kt">u8</span><span class="p">,</span><span class="w">         </span><span class="c1">// 优先级（用于流调度）</span>
+<span class="w">    </span><span class="n">timestamp</span>: <span class="nc">Time</span><span class="p">,</span><span class="w">      </span><span class="c1">//以此计算延迟</span>
+<span class="p">}</span>
+
+<span class="k">struct</span> <span class="nc">IOCompletion</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="n">status</span>: <span class="nc">IOStatus</span><span class="p">,</span><span class="w">     </span><span class="c1">// SUCCESS, ERROR, RETRY</span>
+<span class="w">    </span><span class="n">transferred</span>: <span class="kt">u32</span><span class="p">,</span><span class="w">     </span><span class="c1">// 实际传输字节数</span>
+<span class="w">    </span><span class="n">request_id</span>: <span class="kt">u64</span><span class="p">,</span><span class="w">      </span><span class="c1">// 用于关联上下文</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<h3 id="22">2.2 块层管线概览</h3>
+<p>整个块层是一个巨大的变换函数 <code>BlockLayer :: Stream&lt;IORequest&gt; -&gt; Stream&lt;IOCompletion&gt;</code>。</p>
+<div class="codehilite"><pre><span></span><code>[ File System / Swap ]
+       |
+       v (Stream&lt;IORequest&gt;)
++------+---------------------------------------------------+
+| Logical Layer (逻辑层)                                   |
+| - Splitter: 将大请求切分为硬件限制大小 (max_sectors)     |
+| - RAID/LVM: LBA 映射与流分发                           |
++------+---------------------------------------------------+
+       |
+       v (Mapped Streams)
++------+---------------------------------------------------+
+| Scheduling Layer (调度层)                                |
+| - Merge Operator: 合并相邻 LBA 请求                      |
+| - QoS Scheduler: 优先级队列重排 (Deadline/BFQ logic)     |
++------+---------------------------------------------------+
+       |
+       v (Optimized Batch Streams)
++------+---------------------------------------------------+
+| Hardware Layer (驱动层 - NVMe/SATA)                      |
+| - Dispatch: 写入 Submission Queue (SQ)                   |
+| - Doorbell: 批量敲响门铃 (Batch Effect)                  |
+| - Completion: 轮询 CQ 或响应中断 -&gt; 生成 Completion Event|
++------+---------------------------------------------------+
+</code></pre></div>
+
+<p><strong>Rule of Thumb 13.1 (所有权流转)</strong>：
+在存储栈中，<strong>Buffer 的所有权随事件流动</strong>。当 <code>IORequest</code> 进入流时，上层失去 Buffer 所有权；当 <code>IOCompletion</code> 从流中出来时，所有权返还给上层。这避免了复杂的锁和引用计数，天然防止了 Use-After-Free。</p>
+<hr />
+<h2 id="3">3. 调度与合并：算子化的电梯算法</h2>
+<p>传统的电梯算法（Elevator Algorithm）试图通过对请求排序来减少磁盘寻道时间（HDD时代）或增加吞吐量（SSD时代）。在 FRP 中，这是一个<strong>有状态的缓冲算子</strong>。</p>
+<h3 id="31-reactivemerger">3.1 <code>ReactiveMerger</code> 算子</h3>
+<p>这是一个 <code>window</code> + <code>reduce</code> 的组合。</p>
+<ol>
+<li><strong>Window</strong>: 不会一来请求就发给硬件，而是先进入一个微小的缓冲窗口（例如：等待 50us 或 积攒 64 个请求）。</li>
+<li><strong>Sort</strong>: 在窗口内按 LBA 排序。</li>
+<li><strong>Reduce (Merge)</strong>: 检查 <code>req[i].end == req[i+1].start</code>。如果是，则合并为一个大请求。</li>
+</ol>
+<div class="codehilite"><pre><span></span><code>Input:  [W, LBA=100, len=4] --(10us)--&gt; [W, LBA=104, len=4]
+           |
+        [ Window Buffer ] &lt;--- 收集
+           |
+        Logic: Check Adjacency
+           |
+Output: [W, LBA=100, len=8]  &lt;--- 单个合并后的事件
+</code></pre></div>
+
+<h3 id="32-qos">3.2 优先级调度 (QoS)</h3>
+<p>利用 FRP 的 <code>merge</code> 算子变体 —— <strong>Weighted Merge</strong>。
+假设我们有三个输入流：</p>
+<ul>
+<li><code>RT_Stream</code> (实时，如日志写入)</li>
+<li><code>Interactive_Stream</code> (交互，如启动应用)</li>
+<li><code>Background_Stream</code> (后台，如备份)</li>
+</ul>
+<p>调度器算子根据权重（Weight）或令牌（Token）从这些上游流中“拉取（Pull）”事件。如果 <code>RT_Stream</code> 有积压，调度器会优先拉取它，直到其为空或配额用尽，才处理 <code>Background_Stream</code>。</p>
+<hr />
+<h2 id="4-nvme">4. NVMe 与多队列：拓扑映射</h2>
+<p>现代 NVMe 设备的核心特性是<strong>多队列（Multi-Queue）</strong>。硬件暴露了 N 个 Submission Queues (SQ) 和 N 个 Completion Queues (CQ)。</p>
+<p>在 FRP OS 中，我们不再使用“全局锁保护的单队列”，而是建立与硬件拓扑一致的流图。</p>
+<h3 id="41-per-core-stream-topology">4.1 Per-Core Stream Topology</h3>
+<p>我们将流处理图“切片（Shard）”到每个 CPU 核心上。</p>
+<ul>
+<li><strong>Topology</strong>: 每个 CPU 核心运行一个独立的 FRP Scheduler。</li>
+<li><strong>Binding</strong>: CPU $i$ 上的应用产生的 IO 请求，默认进入 CPU $i$ 的 IO Stream。</li>
+<li><strong>Mapping</strong>: CPU $i$ 的 IO Stream 直接连接到 NVMe 的 SQ $i$。</li>
+</ul>
+<p>这种设计实现了<strong>完全无锁（Lock-free）</strong>的提交路径。</p>
+<div class="codehilite"><pre><span></span><code>CPU 0                 CPU 1
++-------------+       +-------------+
+| App Context |       | App Context |
++------+------+       +------+------+
+       | (Stream)            | (Stream)
+       v                     v
++------+------+       +------+------+
+| FRP Scheduler|      | FRP Scheduler| &lt;--- 无需跨核同步
+| (Merge/QoS) |       | (Merge/QoS) |
++------+------+       +------+------+
+       |                     |
+       v (Effect)            v (Effect)
++------+------+       +------+------+
+| NVMe SQ 0   |       | NVMe SQ 1   | &lt;--- 硬件寄存器
++-------------+       +-------------+
+</code></pre></div>
+
+<h3 id="42-doorbell-batching">4.2 门铃批处理 (Doorbell Batching)</h3>
+<p>写入 NVMe SQ 后，必须写 Doorbell 寄存器通知硬件。写寄存器是昂贵的（uncached memory write）。
+FRP  <code>debounce</code> 或 <code>audit</code> 算子非常适合这里：</p>
+<ul>
+<li>不要每推入一个 Entry 就响一次门铃。</li>
+<li>而是：当流中有事件通过时，推入 SQ 内存环，标记“需要响铃”。</li>
+<li>在当前调度周期的末尾（End of Cycle），如果标记为真，执行一次 Doorbell Write Effect。</li>
+</ul>
+<hr />
+<h2 id="5">5. 缓存与回写：反馈控制回路</h2>
+<p>文件系统的 Page Cache 是内存管理的重头戏。脏页（Dirty Page）不能无限积累，否则会导致 OOM。</p>
+<h3 id="51-pressure-as-signal">5.1 压力作为信号 (Pressure as Signal)</h3>
+<p>我们将系统状态建模为连续变化的 <code>Signal&lt;T&gt;</code>：</p>
+<ul>
+<li><code>Signal&lt;f64&gt; dirty_ratio</code>: 全局脏页占内存百分比。</li>
+<li><code>Signal&lt;f64&gt; write_bandwidth</code>: 当前磁盘写入速率。</li>
+</ul>
+<h3 id="52-reactive-writeback-controller">5.2 反应式回写控制器 (Reactive Writeback Controller)</h3>
+<p>不需要一个定期醒来的线程（如 <code>kworker</code>）去扫描所有 inode。我们构建一个基于信号触发的流。</p>
+<div class="codehilite"><pre><span></span><code>Signal: dirty_ratio
+      |
+      v
+[ Operator: PID Controller ]
+(计算目标回写速率 rate_limit)
+      |
+      v
+Signal: target_write_rate
+      |
+      v
+[ Operator: RateLimiter / Valve ] &lt;---- App Write Stream
+</code></pre></div>
+
+<ul>
+<li><strong>Low Watermark</strong>: 当 <code>dirty_ratio &lt; 10%</code>，阀门全开，不做回写。</li>
+<li><strong>Background Threshold</strong>: 当 <code>dirty_ratio &gt; 10%</code>，开启后台回写流，速率由 PID 控制。</li>
+<li><strong>High Watermark</strong>: 当 <code>dirty_ratio &gt; 40%</code>，<code>Valve</code> 算子开始对 <code>App Write Stream</code> 施加<strong>背压（Backpressure）</strong>。应用层的 <code>write()</code> 调用返回的 <code>Future</code> 变慢，从而自然减缓产生脏页的速度。</li>
+</ul>
+<p><strong>Rule of Thumb 13.2</strong>：<strong>背压优于阻塞。</strong> 传统的 <code>balance_dirty_pages</code> 直接让进程睡眠。FRP 中，我们通过减小流的流速（Demand）来将压力向上传导，这使得调度器依然可以调度其他任务，而不是强制挂起线程。</p>
+<hr />
+<h2 id="6-raid">6. RAID 与逻辑卷：流的高级组合</h2>
+<p>RAID 不是特殊的驱动，而是流的组合算子（Combinators）。</p>
+<h3 id="61-raid-0-striping-router">6.1 RAID 0 (Striping) -&gt; <code>Router</code></h3>
+<p>将一个流按 LBA 路由到多个下游流。</p>
+<div class="codehilite"><pre><span></span><code><span class="kd">let</span><span class="w"> </span><span class="p">(</span><span class="n">disk_a_stream</span><span class="p">,</span><span class="w"> </span><span class="n">disk_b_stream</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">input_stream</span><span class="p">.</span><span class="n">partition</span><span class="p">(</span><span class="o">|</span><span class="n">req</span><span class="o">|</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="p">(</span><span class="n">req</span><span class="p">.</span><span class="n">lba</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="n">STRIPE_SIZE</span><span class="p">)</span><span class="w"> </span><span class="o">%</span><span class="w"> </span><span class="mi">2</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">0</span>
+<span class="p">});</span>
+</code></pre></div>
+
+<h3 id="62-raid-1-mirroring-multicast-zip">6.2 RAID 1 (Mirroring) -&gt; <code>Multicast</code> + <code>Zip</code></h3>
+<p>写操作需要分发给所有盘，并等待所有盘完成。</p>
+<div class="codehilite"><pre><span></span><code><span class="c1">// 写入路径</span>
+<span class="kd">let</span><span class="w"> </span><span class="n">write_stream</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">input_stream</span><span class="p">.</span><span class="n">flatMap</span><span class="p">(</span><span class="o">|</span><span class="n">req</span><span class="o">|</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="kd">let</span><span class="w"> </span><span class="n">req_a</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">req</span><span class="p">.</span><span class="n">clone_with_ref</span><span class="p">();</span><span class="w"> </span><span class="c1">// 增加 buffer 引用计数</span>
+<span class="w">    </span><span class="kd">let</span><span class="w"> </span><span class="n">req_b</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">req</span><span class="p">.</span><span class="n">clone_with_ref</span><span class="p">();</span>
+
+<span class="w">    </span><span class="kd">let</span><span class="w"> </span><span class="n">future_a</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">disk_a</span><span class="p">.</span><span class="n">write</span><span class="p">(</span><span class="n">req_a</span><span class="p">);</span>
+<span class="w">    </span><span class="kd">let</span><span class="w"> </span><span class="n">future_b</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">disk_b</span><span class="p">.</span><span class="n">write</span><span class="p">(</span><span class="n">req_b</span><span class="p">);</span>
+
+<span class="w">    </span><span class="c1">// Zip: 等待两者都完成</span>
+<span class="w">    </span><span class="n">Stream</span>::<span class="n">zip</span><span class="p">(</span><span class="n">future_a</span><span class="p">,</span><span class="w"> </span><span class="n">future_b</span><span class="p">)</span>
+<span class="w">        </span><span class="p">.</span><span class="n">map</span><span class="p">(</span><span class="o">|</span><span class="p">(</span><span class="n">res_a</span><span class="p">,</span><span class="w"> </span><span class="n">res_b</span><span class="p">)</span><span class="o">|</span><span class="w"> </span><span class="n">combine_results</span><span class="p">(</span><span class="n">res_a</span><span class="p">,</span><span class="w"> </span><span class="n">res_b</span><span class="p">))</span>
+<span class="p">});</span>
+
+<span class="c1">// 读取路径：Race (谁快读谁)</span>
+<span class="kd">let</span><span class="w"> </span><span class="n">read_stream</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">input_stream</span><span class="p">.</span><span class="n">flatMap</span><span class="p">(</span><span class="o">|</span><span class="n">req</span><span class="o">|</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="n">Stream</span>::<span class="n">race</span><span class="p">(</span>
+<span class="w">        </span><span class="n">disk_a</span><span class="p">.</span><span class="n">read</span><span class="p">(</span><span class="n">req</span><span class="p">.</span><span class="n">clone</span><span class="p">()),</span><span class="w"> </span>
+<span class="w">        </span><span class="n">disk_b</span><span class="p">.</span><span class="n">read</span><span class="p">(</span><span class="n">req</span><span class="p">.</span><span class="n">clone</span><span class="p">())</span>
+<span class="w">    </span><span class="p">)</span>
+<span class="p">});</span>
+</code></pre></div>
+
+<h3 id="63-raid-56-parity-map-scatter">6.3 RAID 5/6 (Parity) -&gt; <code>Map</code> + <code>Scatter</code></h3>
+<p>这是一个计算密集型算子。</p>
+<ol>
+<li><strong>Map</strong>: 接收 <code>WriteRequest(Data)</code>。</li>
+<li><strong>Calc</strong>: 计算 Parity Block (XOR)。</li>
+<li><strong>Scatter</strong>: 生成 N+1 个子请求（N个数据，1个校验），分发给对应磁盘流。</li>
+<li><strong>Join</strong>: 等待所有子请求完成。</li>
+</ol>
+<hr />
+<h2 id="7-barriers">7. 持久性与屏障 (Barriers)</h2>
+<p>文件系统经常发出 <code>FLUSH</code> 或带有 <code>FUA</code> (Force Unit Access) 标志的请求，要求“在此之前的数据必须落盘”。</p>
+<p>在异步流中，这引入了<strong>顺序依赖</strong>。</p>
+<h3 id="71-barrier-event">7.1 Barrier Event</h3>
+<p>我们在流中插入一种特殊事件 <code>BarrierEvent</code>。</p>
+<ul>
+<li><strong>语义</strong>：Barrier 就像流中的一道大坝。</li>
+<li><strong>Operator 行为</strong>：当 <code>Merge</code> 或 <code>Batch</code> 算子遇到 Barrier 时：<ol>
+<li>停止接收新事件。</li>
+<li>强制将缓冲区内所有积压事件推向下游（Drain）。</li>
+<li>等待下游返回所有积压事件的 Completion。</li>
+<li>发送 Barrier 命令给硬件（如 NVMe FLUSH）。</li>
+<li>等待硬件返回 Barrier Completion。</li>
+<li>恢复处理 Barrier 之后的事件。</li>
+</ol>
+</li>
+</ul>
+<hr />
+<h2 id="8">8. 本章小结</h2>
+<p>本章我们用 FRP 重构了整个存储栈：</p>
+<ol>
+<li><strong>去掉了回调地狱</strong>：用 <code>Stream&lt;IORequest&gt;</code> 和 <code>Stream&lt;IOCompletion&gt;</code> 替代了 <code>bio</code> 和 <code>bi_end_io</code>。</li>
+<li><strong>去掉了锁</strong>：利用 Per-Core Stream 和 Sharding 匹配 NVMe 的多队列特性。</li>
+<li><strong>实现了复杂的流控</strong>：用 Signal 和 PID Controller 实现了平滑的脏页回写与背压。</li>
+<li><strong>算子化了逻辑</strong>：RAID 和 IO 调度器变成了标准的流算子（Merge, Zip, Partition）。</li>
+</ol>
+<p>这种架构不仅代码更清晰，而且天然适应现代高并发 NVMe SSD，消除了传统内核在锁竞争上的巨大开销。</p>
+<hr />
+<h2 id="9">9. 练习题</h2>
+<h3 id="_1">基础题</h3>
+<p><strong>练习 13.1：模拟简单的请求合并器</strong></p>
+<ul>
+<li><strong>目标</strong>：编写伪代码实现 <code>Merger</code> 算子。</li>
+<li><strong>输入</strong>：<code>Stream&lt;Event&gt;</code>，其中 Event 包含 <code>lba</code> 和 <code>len</code>。</li>
+<li><strong>逻辑</strong>：维护一个简单的 <code>Vec&lt;Event&gt;</code> 缓冲区。每当新事件到达，检查能否与缓冲区最后一个事件合并。如果缓冲区满或超时，发射整个缓冲区。</li>
+<li><strong>提示</strong>：使用 <code>scan</code> 算子维护缓冲区状态，或者自定义一个 <code>Transformer</code>。</li>
+</ul>
+<details>
+<summary><strong>参考答案思路</strong></summary>
+<div class="codehilite"><pre><span></span><code><span class="c1">// 伪代码</span>
+<span class="n">stream</span><span class="p">.</span><span class="n">scan</span><span class="p">((</span><span class="n">buffer</span><span class="p">,</span><span class="w"> </span><span class="n">output_queue</span><span class="p">),</span><span class="w"> </span><span class="n">event</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="n">buffer</span><span class="p">.</span><span class="n">can_merge</span><span class="p">(</span><span class="n">event</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="n">buffer</span><span class="p">.</span><span class="n">merge</span><span class="p">(</span><span class="n">event</span><span class="p">);</span>
+<span class="w">        </span><span class="k">return</span><span class="w"> </span><span class="p">(</span><span class="n">buffer</span><span class="p">,</span><span class="w"> </span><span class="p">[]);</span><span class="w"> </span><span class="c1">// 不产生输出</span>
+<span class="w">    </span><span class="p">}</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="kd">let</span><span class="w"> </span><span class="n">old_buffer</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">buffer</span><span class="p">.</span><span class="n">clone</span><span class="p">();</span>
+<span class="w">        </span><span class="n">buffer</span><span class="p">.</span><span class="n">reset</span><span class="p">(</span><span class="n">event</span><span class="p">);</span>
+<span class="w">        </span><span class="k">return</span><span class="w"> </span><span class="p">(</span><span class="n">buffer</span><span class="p">,</span><span class="w"> </span><span class="p">[</span><span class="n">old_buffer</span><span class="p">]);</span><span class="w"> </span><span class="c1">// 发射旧的合并块</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+
+</details>
+<p><strong>练习 13.2：RAID 1 读取负载均衡</strong></p>
+<ul>
+<li><strong>目标</strong>：改进 RAID 1 读取逻辑。不要总是 <code>Race</code>（竞争），而是根据磁盘当前的“待处理请求数”队列深度（Queue Depth）来选择。</li>
+<li><strong>提示</strong>：将 Queue Depth 建模为 <code>Signal&lt;u32&gt;</code>。使用 <code>sample</code> 算子在请求到达时获取当前深度。</li>
+</ul>
+<details>
+<summary><strong>参考答案思路</strong></summary>
+<ol>
+<li>每个磁盘流维护一个 <code>Signal&lt;u32&gt; q_depth</code>。</li>
+<li><code>ReadStream.withLatestFrom(diskA.q_depth, diskB.q_depth)</code>。</li>
+<li>在 map 函数中：<code>if depthA &lt; depthB { send to A } else { send to B }</code>。</li>
+</ol>
+</details>
+<h3 id="_2">挑战题</h3>
+<p><strong>练习 13.3：实现电梯算法的“防饥饿”机制</strong></p>
+<ul>
+<li><strong>背景</strong>：简单的合并排序可能导致远端扇区的请求永远得不到处理（饥饿）。</li>
+<li><strong>任务</strong>：设计一个算子，既能按 LBA 排序合并，又能保证每个请求在 <code>MAX_LATENCY</code> 时间内必须被发出。</li>
+<li><strong>提示</strong>：这是 <code>Deadline</code> 调度。每个事件带有一个 <code>deadline</code> 时间戳。排序时使用 <code>(deadline, lba)</code> 作为复合键？或者使用双队列模型？</li>
+</ul>
+<details>
+<summary><strong>参考答案思路</strong></summary>
+<p>设计一个 <code>DeadlineSortOperator</code>：</p>
+<ol>
+<li>内部维护两个队列：<code>SortedQueue</code>（按 LBA 排）和 <code>ExpiredQueue</code>（FIFO）。</li>
+<li>周期性检查（Timer Tick）：如果 <code>SortedQueue</code> 中有请求超时，移入 <code>ExpiredQueue</code>。</li>
+<li>发射策略：优先清空 <code>ExpiredQueue</code>，然后才从 <code>SortedQueue</code> 发送请求。</li>
+<li>这本质上是 Linux <code>deadline</code> 调度器的 FRP 翻版。</li>
+</ol>
+</details>
+<p><strong>练习 13.4：处理 NVMe 的 PRP/SGL 表</strong></p>
+<ul>
+<li><strong>背景</strong>：NVMe 不直接接受 Buffer 指针，而是需要 Physical Region Page (PRP) 列表。这需要内存转换。</li>
+<li><strong>任务</strong>：这个转换步骤应该放在流的哪里？是作为 <code>map</code> 算子，还是作为 Effect 的一部分？分析利弊。</li>
+</ul>
+<details>
+<summary><strong>参考答案思路</strong></summary>
+<ul>
+<li><strong>方案 A (Map算子)</strong>：在进入硬件队列前，增加一个 <code>PrepareDMA</code> 算子。<ul>
+<li>利：纯逻辑，可并行计算，不阻塞硬件提交。</li>
+<li>弊：如果转换失败（内存碎片严重无法构建 PRP），需要在流中间处理错误。</li>
+</ul>
+</li>
+<li><strong>方案 B (Effect)</strong>：在最终写入 SQ 寄存器前一刻做。<ul>
+<li>利：逻辑简单。</li>
+<li>弊：会增加关键路径的延迟，阻塞其他流。</li>
+</ul>
+</li>
+<li><strong>结论</strong>：推荐方案 A。FRP 鼓励将计算（构建 PRP List）与副作用（写寄存器）分离。</li>
+</ul>
+</details>
+<p><strong>练习 13.5：实现异步的 Barrier/Flush 逻辑</strong></p>
+<ul>
+<li><strong>任务</strong>：设计一个状态机算子，正确处理 Barrier 事件。确保 Barrier 之前的请求全部完成（收到 Completion）后，才发出 Barrier 命令。</li>
+<li><strong>提示</strong>：你需要维护一个计数器 <code>pending_count</code>。</li>
+</ul>
+<details>
+<summary><strong>参考答案思路</strong></summary>
+<p>状态机状态：<code>Normal</code>, <code>Draining</code>, <code>Flushing</code>。</p>
+<ol>
+<li><strong>Normal</strong>: 接收请求，<code>pending_count++</code>，转发请求。收到完成，<code>pending_count--</code>。</li>
+<li><strong>收到 Barrier</strong>: 转入 <code>Draining</code> 状态。暂停接收上游新请求（缓存住）。</li>
+<li><strong>Draining</strong>: 等待 <code>pending_count</code> 变为 0。变为 0 时，发出硬件 Flush 命令，转入 <code>Flushing</code>。</li>
+<li><strong>Flushing</strong>: 等待 Flush 完成事件。收到后，转回 <code>Normal</code>，并开始处理之前缓存的请求。</li>
+</ol>
+</details>
+<hr />
+<h2 id="10-gotchas">10. 常见陷阱与错误 (Gotchas)</h2>
+<h3 id="101-memory-allocation-deadlock">10.1 内存分配死锁 (Memory Allocation Deadlock)</h3>
+<ul>
+<li><strong>场景</strong>：内存极其紧张。需要回写脏页来释放内存。</li>
+<li><strong>错误</strong>：为了回写脏页，文件系统构造 <code>IORequest</code>，这需要 <code>malloc</code> 分配存。但内存已满，<code>malloc</code> 阻塞等待回收。死锁。</li>
+<li><strong>FRP 修正</strong>：存储栈的所有算子（Merge, Split, SGL construction）必须使用 <strong>Mempool Reserve</strong>（预留内存池）。这些池子在系统启动时分配，保证至少能让“回写路径”畅通无阻。在 FRP 中，这意味着某些算子不仅要有 Input Stream，还要有一个 <code>ResourcePool</code> 上下文。</li>
+</ul>
+<h3 id="102-fake-completion">10.2 虚假的完成 (Fake Completion)</h3>
+<ul>
+<li><strong>场景</strong>：磁盘带有写缓存。硬件返回“写入完成”，其实数据还在磁盘的 DRAM 里。掉电数据丢失。</li>
+<li><strong>错误</strong>：依赖普通 Completion 认为数据已持久化。</li>
+<li><strong>修正</strong>：区分 <code>Volatile Completion</code> 和 <code>Durable Completion</code>。只有发送了 <code>FLUSH</code> 或 <code>FUA</code> 请求后的 Completion 才是持久化的。在流类型系统中，可以定义 <code>DurableEvent&lt;T&gt;</code> 来显式区分。</li>
+</ul>
+<h3 id="103-head-of-line-blocking">10.3 尾延迟与队头阻塞 (Head-of-Line Blocking)</h3>
+<ul>
+<li><strong>场景</strong>：一个 4MB 的巨型读请求堵塞了 NVMe 队列。后面紧跟的优先级 4KB 读请求被迫等待。</li>
+<li><strong>错误</strong>：直接将大请求推入硬件队列。</li>
+<li><strong>修正</strong>：<strong>切片算子 (Slicer Operator)</strong>。在合并之前或之后，强制将所有请求切分为最大 128KB（视硬件而定）的 Chunk。虽然增加了 IOPS，但极大降低了系统抖动，保证了公平性。</li>
+</ul>
+<h3 id="104">10.4 信号的采样率</h3>
+<ul>
+<li><strong>场景</strong>：利用 <code>Signal</code> 做回写控制。如果 <code>Signal</code> 更新频率太高（例如微秒级），控制器的计算开销会吃掉 CPU。如果太低（秒级），对突发流量反应迟钝。</li>
+<li><strong>修正</strong>：使用 <code>debounce</code> 或 <code>sample(interval)</code> 算子来控制反馈回路的频率。通常 10ms-100ms 的控制周期对磁盘 IO 来说足够了。</li>
+</ul>
+            </article>
+            
+            <nav class="page-nav"><a href="chapter12.html" class="nav-link prev">← 第 12 章：文件系统：把“变化”当作数据源</a><a href="chapter14.html" class="nav-link next">第 14 章：网络栈：从“包处理”到“流处理” →</a></nav>
+        </main>
+    </div>
+</body>
+</html>

@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <base href="./">
+    <title>第 16 章：资源治理——控制回路、QoS 与能耗管理</title>
+    <link rel="stylesheet" href="assets/style.css">
+    <link rel="stylesheet" href="assets/highlight.css">
+    <script src="assets/script.js" defer></script>
+    <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <script>
+        window.MathJax = {
+            tex: {
+                inlineMath: [['$', '$']],
+                displayMath: [['$$', '$$']],
+                processEscapes: false,
+                packages: {'[+]': ['noerrors', 'ams']}
+            },
+            options: {
+                ignoreHtmlClass: 'tex2jax_ignore',
+                processHtmlClass: 'tex2jax_process'
+            },
+            loader: {
+                load: ['[tex]/noerrors', '[tex]/ams']
+            }
+        };
+    </script>
+</head>
+<body>
+    <div class="container">
+        <nav id="sidebar" class="sidebar">
+            <div class="sidebar-header">
+                <h3>目录</h3>
+                <button id="sidebar-toggle" class="sidebar-toggle">
+                    <span></span>
+                    <span></span>
+                    <span></span>
+                </button>
+            </div>
+            <div class="sidebar-search">
+                <input type="text" id="sidebar-search-input" placeholder="搜索..." autocomplete="off">
+            </div>
+            <div id="tree-container">
+                <nav class="tree-nav" role="tree">
+                    <div class="tree-item " >
+                        <a href="index.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">用 Functional Reactive Programming 重构操作系统</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter1.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 1 章：为什么用 Functional Reactive Programming 重构操作系统</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter2.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 2 章：FRP 基础与内核态实现约束</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter3.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 3 章：操作系统基础回顾与“可重构点”清单</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter4.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 4 章：Reactive Kernel 架构：事件总线 + 状态存储</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter5.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 5 章：时间模型：把“时间”做成一等公民 (chapter5.md)</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter6.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 6 章：执行模型：进程/线程/协程的流语义</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter7.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 7 章：调度器：Reactive Scheduler</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter8.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 8 章：内存管理：压力反馈回路与一致性</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter9.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 9 章：IPC 与同步：用消息流替代锁 (chapter9.md)</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter10.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 10 章：中断、DMA 与设备驱动：把硬件变成流</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter11.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 11 章：系统调用与通用 I/O：统一异步接口</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter12.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 12 章：文件系统：把“变化”当作数据源</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter13.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 13 章：存储栈：块层、NVMe、缓存与持久性</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter14.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 14 章：网络栈：从“包处理”到“流处理”</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter15.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 15 章：安全：能力、策略与审计隔离</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item active" >
+                        <a href="chapter16.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 16 章：资源治理——控制回路、QoS 与能耗管理</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="CLAUDE.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">Untitled</span>
+                        </a>
+                    </div>
+                </nav>
+            </div>
+        </nav>
+        
+        <main class="content">
+            <article>
+                <h1 id="16-qos">第 16 章：资源治理——控制回路、QoS 与能耗管理</h1>
+<h2 id="161">16.1 开篇：从“管理员”到“控制论”</h2>
+<p>在传统的操作系统设计中，资源治理（Resource Governance）往往是碎片化的。内存回收（Reclaim）有一套逻辑，CPU 调度有一套逻辑，I/O 限流又有另一套。这些子系统充满了“魔术数字”（Magic Numbers）和硬编码的启发式规则（Heuristics），例如“当内存低于 10% 时触发扫描”。这种设计在面对复杂、动态的现代负载时，往往表现出滞后、震荡或资源利用率低下的问题。</p>
+<p>在 FRP 重构的操作系统中，我们将资源治理视为一个<strong>控制论（Cybernetics）</strong>问题。整个系统被建模为一个巨大的<strong>反馈控制系统（Feedback Control System）</strong>。</p>
+<ul>
+<li>作系统不再是一个静态的“管理员”，而是一组互相纠缠的<strong>PID 控制器</strong>。</li>
+<li>每一个进程、每一个容器、每一个硬件设备，都是不断发出<strong>需求信号（Demand Signal）</strong>和<strong>压力信号（Pressure Signal）</strong>的节点。</li>
+<li>治理策略不再是静态代码，而是作用于这些信号流上的<strong>变换算子</strong>。</li>
+</ul>
+<p>本章的学习目标：</p>
+<ol>
+<li>建立统一的资源信号模型（CPU、内存、I/O、能耗的统一表达）。</li>
+<li>掌握如何用 FRP 实现层次化资源分配（类似 cgroups，但具有实时流特征）。</li>
+<li>学习使用 PID 等控制理论原语来替代硬编码阈值。</li>
+<li>理解并实现全链路的背压（Backpressure）保护机制。</li>
+</ol>
+<hr />
+<h2 id="162">16.2 统一资源模型：信号三元组</h2>
+<p>要对不同性质的资源（可压缩的 CPU、不可压缩的内存、有副作用的 I/O）进行统一治理，我们需要高层抽象。在 FRP 内核中，任何资源 $R$ 在任意时刻 $t$ 都由一组信号定义。</p>
+<h3 id="1621">16.2.1 核心信定义</h3>
+<p>对任意资源实体（物理核、网络接口、甚至是一个租户配额），我们维护以下信号三元组：</p>
+<ol>
+<li>
+<p><strong>Capacity Signal, $C(t)$（容量）</strong></p>
+<ul>
+<li>定义：系统在当前时刻能提供的最大资源量。</li>
+<li>特性：<strong>它是时变的</strong>。例如，由于热节流（Thermal Throttling），CPU 的 $C(t)$ 会下降；由于无线信道干扰，Wi-Fi 的 $C(t)$ 会波动。</li>
+<li><em>Rule of Thumb</em>：永远不要假设硬件容量是常数，始终将其建模为 Signal。</li>
+</ul>
+</li>
+<li>
+<p><strong>Usage Signal, $U(t)$（用量）</strong></p>
+<ul>
+<li>定义：当前实际消耗的资源量。</li>
+<li>来源：硬件计数器的采样流（Sampling Stream）或事件聚合流（Event Aggregation）。</li>
+<li>平滑：原始 $U(t)$ 通常包含高频噪声，需经过低通滤波算子（Low-pass Filter）处理。</li>
+</ul>
+</li>
+<li>
+<p><strong>Demand Signal, $D(t)$（需求）</strong></p>
+<ul>
+<li>定义：负载<strong>想要</strong>消耗的资源量。</li>
+<li>重要性：$U(t)$ 受限于 $C(t)$，但 $D(t)$ 可以无限大。$D(t) - U(t)$ 揭示了系统的“饥饿程度”或队列积压。</li>
+<li>测量：通常通过测量“队列长度”或“被拒绝的请求数”来推导。</li>
+</ul>
+</li>
+</ol>
+<h3 id="1622">16.2.2 压力与饱和度</h3>
+<p>基于上述三元组，我们可以派生出关键的决策信号：</p>
+<ul>
+<li><strong>Saturation (饱和度)</strong>: $S(t) = U(t) / C(t)$</li>
+<li><strong>Pressure (压力/拥塞指数)</strong>: $P(t) = f(\text{QueueLen}, \text{Latency})$</li>
+</ul>
+<div class="codehilite"><pre><span></span><code><span class="k">[硬件/物理层]                         [控制层]</span>
+<span class="w">      </span><span class="na">|                                  |</span>
+<span class="w">      </span><span class="na">+---(Telemetry Stream)---&gt; [滤波器/聚合] --&gt; Signal&lt;Usage&gt;</span>
+<span class="w">      </span><span class="na">|                                  |</span>
+<span class="w">      </span><span class="na">+---(Capacity Event)-----&gt; [状态机] -------&gt; Signal&lt;Capacity&gt;</span>
+<span class="w">                                         </span><span class="na">|</span>
+<span class="na">[应用/负载层]                            v</span>
+<span class="w">      </span><span class="na">|                          [派生算子 (Div/Sub)]</span>
+<span class="w">      </span><span class="na">+---(Request Stream)-----&gt; Signal&lt;Pressure&gt; ---&gt; [治理策略]</span>
+</code></pre></div>
+
+<hr />
+<h2 id="163">16.3 层次化治理：动态数据流图</h2>
+<p>Linux 的 cgroups 提供了树状的资源隔离结构。在 FRP 中，这棵树是<strong>活的（Live）</strong>。</p>
+<h3 id="1631-push-quota">16.3.1 自顶向下的配额流 (Push Quota)</h3>
+<p>根节点拥有物理资源的全局 $C(t)$。它根据子节点的权重（Weight）或优先级，将 $C(t)$ 分裂并变换为子节点的配额信号。</p>
+<ul>
+<li>
+<p><strong>算子逻辑</strong>：
+    $$ \text{Quota}_i(t) = C(t) \times \frac{W_i(t)}{\sum W_j(t)} $$</p>
+</li>
+<li>
+<p><strong>动态性</strong>：如果系统监测到某个高优先级服务启动（事件触发），权重信号 $W(t)$ 发生阶跃，所有子节点的 $\text{Quota}(t)$ 会在下一个传播周期自动更新。</p>
+</li>
+</ul>
+<h3 id="1632-pull-demand">16.3.2 自底向上的需求流 (Pull Demand)</h3>
+<p>单纯的配额下发会导致浪费（Work-Conserving 问题）。如果节点 A 不需要它的配额，应该借给节点 B。
+这需要子节点不断上报 $D(t)$。</p>
+<ul>
+<li><strong>算子逻辑</strong>：父节点的 $D_{parent}(t) = \sum D_{child}(t)$。</li>
+<li><strong>借用机制</strong>：父节点在计算配额时，不是简单的按权重切分，而是基于 <code>combineLatest(Signal&lt;Demand_All_Children&gt;, Signal&lt;Total_Capacity&gt;)</code> 的复杂算子。<ul>
+<li><em>逻辑</em>：如果 $D_A &lt; \text{Quota}_A$，则剩余部分重新分配给 $D_B &gt; \text{Quota}_B$ 的节点。</li>
+</ul>
+</li>
+</ul>
+<h3 id="1633-frp">16.3.3 FRP 实现优势</h3>
+<p>在传统内核中，这种重分配通常需要复杂的锁和迭代计算，或者是周期性的“负载均衡”线程。
+在 FRP 中，这只是<strong>依赖图（Dependency Graph）</strong>中的一次自动重算（Re-evaluation）。当某个子进程进入睡眠，其 $D(t)$ 变为 0，变化沿图向上传播，父节点重新计算，立即将释放的带宽推送到其他忙碌子节点的配额信号中。</p>
+<hr />
+<h2 id="164-pid">16.4 反馈控制回路：PID 算子化</h2>
+<p>大多数资源治理问题本质上是：<strong>调整限制（Limit），使系统指标维持在目标值（SetPoint）附近。</strong></p>
+<h3 id="1641-pid">16.4.1 为什么需要 PID？</h3>
+<ul>
+<li><strong>P (比例)</strong>：反应当前误差。例如：延迟高了，马上降低配额。缺点：会有稳态误差（配额降了但延迟还没降下来，或者降得不够）。</li>
+<li><strong>I (积分)</strong>：消除历史债务。例如：内存长期不足，积分项累积，施加越来越大的回收压力（从后台回收 -&gt; 暂停分配 -&gt; OOM）。</li>
+<li><strong>D (微分)</strong>：预测趋势。例如：延迟虽然还未超标，但在快速上升，D 项提前介入刹车。</li>
+</ul>
+<h3 id="1642">16.4.2 通用控制器算子</h3>
+<p>我们可以构建一个通用的 <code>pid_control</code> 高阶算子：</p>
+<div class="codehilite"><pre><span></span><code><span class="c1">// 伪代码概念</span>
+<span class="k">type</span> <span class="nc">Error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">float</span><span class="p">;</span>
+<span class="k">type</span> <span class="nc">ControlOutput</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">float</span><span class="p">;</span>
+
+<span class="k">fn</span> <span class="nf">pid_controller</span><span class="p">(</span>
+<span class="w">    </span><span class="n">target</span>: <span class="nc">Signal</span><span class="o">&lt;</span><span class="n">float</span><span class="o">&gt;</span><span class="p">,</span><span class="w"> </span>
+<span class="w">    </span><span class="n">measured</span>: <span class="nc">Signal</span><span class="o">&lt;</span><span class="n">float</span><span class="o">&gt;</span><span class="p">,</span><span class="w"> </span>
+<span class="w">    </span><span class="n">kp</span>: <span class="nc">float</span><span class="p">,</span><span class="w"> </span><span class="n">ki</span>: <span class="nc">float</span><span class="p">,</span><span class="w"> </span><span class="n">kd</span>: <span class="nc">float</span>
+<span class="p">)</span><span class="w"> </span>-&gt; <span class="nc">Stream</span><span class="o">&lt;</span><span class="n">ControlOutput</span><span class="o">&gt;</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="kd">let</span><span class="w"> </span><span class="n">error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">map2</span><span class="p">(</span><span class="n">target</span><span class="p">,</span><span class="w"> </span><span class="n">measured</span><span class="p">,</span><span class="w"> </span><span class="p">(</span><span class="n">t</span><span class="p">,</span><span class="w"> </span><span class="n">m</span><span class="p">)</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">t</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">m</span><span class="p">);</span>
+
+<span class="w">    </span><span class="c1">// 积分项（带抗饱和 Windup Guard）</span>
+<span class="w">    </span><span class="kd">let</span><span class="w"> </span><span class="n">integral</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">scan</span><span class="p">(</span><span class="n">error</span><span class="p">,</span><span class="w"> </span><span class="mf">0.0</span><span class="p">,</span><span class="w"> </span><span class="o">|</span><span class="n">acc</span><span class="p">,</span><span class="w"> </span><span class="n">e</span><span class="o">|</span><span class="w"> </span><span class="n">clamp</span><span class="p">(</span><span class="n">acc</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">e</span><span class="p">,</span><span class="w"> </span><span class="o">-</span><span class="n">MAX</span><span class="p">,</span><span class="w"> </span><span class="n">MAX</span><span class="p">));</span>
+
+<span class="w">    </span><span class="c1">// 微分项</span>
+<span class="w">    </span><span class="kd">let</span><span class="w"> </span><span class="n">derivative</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">sliding_window</span><span class="p">(</span><span class="n">error</span><span class="p">,</span><span class="w"> </span><span class="mi">2</span><span class="p">)</span>
+<span class="w">                     </span><span class="p">.</span><span class="n">map</span><span class="p">(</span><span class="o">|</span><span class="p">[</span><span class="n">prev</span><span class="p">,</span><span class="w"> </span><span class="n">curr</span><span class="p">]</span><span class="o">|</span><span class="w"> </span><span class="n">curr</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">prev</span><span class="p">);</span>
+
+<span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="n">combineLatest</span><span class="p">(</span><span class="n">error</span><span class="p">,</span><span class="w"> </span><span class="n">integral</span><span class="p">,</span><span class="w"> </span><span class="n">derivative</span><span class="p">)</span>
+<span class="w">           </span><span class="p">.</span><span class="n">map</span><span class="p">(</span><span class="o">|</span><span class="p">(</span><span class="n">p</span><span class="p">,</span><span class="w"> </span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">d</span><span class="p">)</span><span class="o">|</span><span class="w"> </span><span class="n">p</span><span class="o">*</span><span class="n">kp</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">i</span><span class="o">*</span><span class="n">ki</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">d</span><span class="o">*</span><span class="n">kd</span><span class="p">);</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<p><strong>应用案例：自适应 I/O 节流</strong></p>
+<ul>
+<li><strong>Target</strong>: 维持 SSD 写入延迟 &lt; 5ms。</li>
+<li><strong>Measured</strong>: 实际平均写入延迟信号。</li>
+<li><strong>Output</strong>: 允许的 IOPS 上限（Token Bucket 的填充率）。</li>
+<li><strong>结果</strong>: 当延迟升高，控制器自动降低 IOPS 配额；当延迟恢复，配额自动回升。无需人工设定“最大 IOPS”。</li>
+</ul>
+<hr />
+<h2 id="165-backpressure-spectrum">16.5 背压策略谱系（Backpressure Spectrum）</h2>
+<p>当 $D(t) \gg C(t)$ 且控制回路已无法通过调度解决问题时，系统进入过载状态。FRP 强调<strong>显式的背压传播</strong>。</p>
+<h3 id="1651-1-buffering">16.5.1 策略 1: 缓冲 (Buffering) —— 以时间换空间</h3>
+<ul>
+<li><strong>算子</strong>: <code>buffer(size)</code>, <code>delay</code></li>
+<li><strong>适用</strong>: 短时突发（Burst）。</li>
+<li><strong>陷阱</strong>: Bufferbloat（缓冲区膨胀）。如果 Buffer 过大，会导致延迟急剧上升。</li>
+<li><strong>FRP 改进</strong>: 使用 <strong>CoDel (Controlled Delay)</strong> 逻辑作为 buffer 算子的驱逐策略，即监测 buffer 内元素的驻留时间信号。</li>
+</ul>
+<h3 id="1652-2-degradation">16.5.2 策略 2: 降级 (Degradation) —— 以质量换生存</h3>
+<ul>
+<li><strong>子</strong>: <code>switchMap</code>, <code>sample</code></li>
+<li><strong>机制</strong>: 当压力信号 $P(t) &gt; \text{Threshold}$ 时，切换处理流。</li>
+<li><strong>例子</strong>:<ul>
+<li>UI 渲染：从 <code>FullRenderStream</code> 切换到 <code>WireframeStream</code>（低负载模式）。</li>
+<li>日志系统：从 <code>WriteToDisk</code> 切换到 <code>SampleAndDrop</code>。</li>
+</ul>
+</li>
+</ul>
+<h3 id="1653-3-rejection">16.5.3 策略 3: 拒绝 (Rejection) —— 保护系统边界</h3>
+<ul>
+<li><strong>算子</strong>: <code>takeWhile</code>, <code>filter</code></li>
+<li><strong>机制</strong>: 在系统入口处（System Call 或 Network Ingress）直接返回错误（EAGAIN, HTTP 503）。</li>
+<li><strong>关键</strong>: 拒绝必须<strong>快</strong>。不要在消耗了大量 CPU 解析请求后才拒绝。在 FRP 图中，拒绝算子应尽可能靠近 Source。</li>
+</ul>
+<h3 id="1654-4-cooperative-suspension">16.5.4 策略 4: 协作式挂起 (Cooperative Suspension)</h3>
+<ul>
+<li><strong>机制</strong>: 内核向用户态发送 <code>Signal&lt;Pressure&gt;</code>。</li>
+<li><strong>行为</strong>: 配合良好的应用（Reactive App）订阅此信号，主动减少 worker 线程或降低轮询频率。这比内核强制挂起线程更高效，避免了上下文切换开销。</li>
+</ul>
+<hr />
+<h2 id="166">16.6 能耗与热管：多变量控制</h2>
+<p>能耗管理（Power Management）是资源治理的高级形态，因为它引入了物理约束（温度、电压）。</p>
+<h3 id="1661">16.6.1 能量预算流</h3>
+<p>我们将电池视为一个“能量桶”，可以计算出 <code>Signal&lt;EnergyBudget&gt;</code>。</p>
+<ul>
+<li><strong>输入</strong>: 剩余电量、用户偏好（省电模式/性能模式）、预期使用时间。</li>
+<li><strong>输出</strong>: 平均功率限制（Watt Cap）。</li>
+</ul>
+<h3 id="1662">16.6.2 热节流回路</h3>
+<p>这是一个典型的安全关键回路：</p>
+<ol>
+<li><strong>Sensor Stream</strong>: 温度传感器以 10Hz 频率产生事件。</li>
+<li><strong>Margin Calculation</strong>: <code>Margin = T_critical - T_current</code>。</li>
+<li><strong>Controller</strong>:<ul>
+<li>如果 Margin 很大：允许 Turbo Boost（超频）。</li>
+<li>如果 Margin 接近 0：PID 控制器介入，精细调节电压/频率。</li>
+<li>如果 Margin &lt; 0：<strong>熔断器算子（Fuse Operator）</strong> 触发，强制插入 <code>Idle</code> 周期（Duty Cycle Modulation）。</li>
+</ul>
+</li>
+<li><strong>Actuator</strong>: DVFS (Dynamic Voltage and Frequency Scaling) 驱动。</li>
+</ol>
+<p>在 FRP 中，这个回路完全独立于调度器运行，但它的输出（当前最大频率）会作为 <code>Signal&lt;Capacity&gt;</code> 输入给调度器，导致调度器自动减少任务分配，实现了跨子系统的协同。</p>
+<hr />
+<h2 id="167">16.7 本章小结</h2>
+<p>本章展示了 FRP 如何将资源治理转化为信号处理问题：</p>
+<ol>
+<li><strong>标准化</strong>: 所有资源被归一化为 Capacity, Usage, Demand 三类信号。</li>
+<li><strong>自动化</strong>: 资源分配通过数据流图的依赖关系自动传播，无需显式的“管理线程”。</li>
+<li><strong>控制论</strong>: 使用 PID 和反馈回路替代静态阈值，使系统具有自适应性和抗震荡能力。</li>
+<li><strong>背压</strong>: 建立从底层硬件到上层应用的背压通道，确保过载时的优雅降级。</li>
+</ol>
+<p>这不仅简化了内核代码（去除了大量状态同步逻辑），还赋予了操作系统前所未有的<strong>可观测性</strong>和<strong>响应速度</strong>。</p>
+<hr />
+<h2 id="168">16.8 练习题</h2>
+<h3 id="_1">基础题</h3>
+<ol>
+<li><strong>移动平均负载 (Moving Average)</strong><blockquote>
+<p>设计一个算子组合，模拟 Linux 的 Load Average (1min, 5min, 15min)。
+输入：<code>Stream&lt;Tick&gt;</code> (每 5秒触发), <code>Signal&lt;ActiveTasks&gt;</code> (当前活跃任务数)。
+要求：使用指数加权移动平均 (EWMA) 公式。</p>
+</blockquote>
+</li>
+</ol>
+<details>
+<summary>点击展开提示与参考答案</summary>
+<ul>
+<li><strong>提示</strong>：EWMA 的公式是 $S_t = \alpha \cdot Y_t + (1-\alpha) \cdot S_{t-1}$。这正是 <code>scan</code> 算子的典型应用场景。</li>
+<li><strong>参考思路</strong>：<ol>
+<li>定义三个衰减系数 $\alpha_1, \alpha_5, \alpha_{15}$。</li>
+<li><code>Stream&lt;Sample&gt; = sample(ActiveTasks, Tick)</code>。</li>
+<li><code>Signal&lt;Load1&gt; = scan(Sample, 0.0, (avg, current) =&gt; avg * (1-a1) + current * a1)</code>。</li>
+<li>同理计算 Load5 和 Load15。</li>
+<li>输出是一个包含三个值的元组流。</li>
+</ol>
+</li>
+</ul>
+</details>
+<ol start="2">
+<li><strong>令牌桶限流器 (Token Bucket)</strong><blockquote>
+<p>实现一个 <code>TokenBucket</code> 算子。
+输入：<code>Stream&lt;Request&gt;</code>，参数：<code>rate</code> (每秒令牌数), <code>capacity</code> (桶大小)。
+输出：<code>Stream&lt;Request&gt;</code> (通过的请求) 和 <code>Stream&lt;Reject&gt;</code> (拒绝的请求)。</p>
+</blockquote>
+</li>
+</ol>
+<details>
+<summary>点击展开提示与参考答案</summary>
+<ul>
+<li><strong>提示</strong>：需要维护的状态是“当前令牌数”和“上次更新时间”。</li>
+<li><strong>参考思路</strong>：<ol>
+<li>使用 <code>scan</code> 维护状态 <code>(tokens, last_time)</code>。</li>
+<li>每当 Request 到达：<ul>
+<li><code>now = current_time()</code></li>
+<li><code>delta = now - last_time</code></li>
+<li><code>new_tokens = min(capacity, tokens + delta * rate)</code></li>
+<li>如果 <code>new_tokens &gt;= 1</code>: 发送 Request，状态更新为 <code>(new_tokens - 1, now)</code>。</li>
+<li>否则: 发送 Reject，状态更新为 <code>(new_tokens, now)</code>。</li>
+</ul>
+</li>
+<li>这个 <code>scan</code> 的输出需要被拆分（Unzip）成两个流。</li>
+</ol>
+</li>
+</ul>
+</details>
+<h3 id="_2">挑战题</h3>
+<ol start="3">
+<li><strong>优先级反转的流式解法</strong><blockquote>
+<p>在资源治理中，如果低优先级任务占用了共享资源（如锁或 I/O 带宽），导致高优先级任务被饿死，称为优先级反转。
+请设计一个 FRP 机制，当高优先级流（HighPri Stream）被阻塞时，自动通过信号提升持有资源的低优先级任务的“有效优先级”。</p>
+</blockquote>
+</li>
+</ol>
+<details>
+<summary>点击展开提示与参考答案</summary>
+<ul>
+<li><strong>提示</strong>：这就需要<strong>依赖追踪</strong>。资源持有关系本身必须是一个可观测的 Signal。</li>
+<li><strong>参考思路</strong>：<ol>
+<li>每个任务有一个 <code>Signal&lt;BasePriority&gt;</code>。</li>
+<li>资源（如 Mutex）维护一个 <code>Signal&lt;OwnerTask&gt;</code>。</li>
+<li>等待队列维护 <code>Signal&lt;WaitersList&gt;</code>。</li>
+<li>定义 <code>Signal&lt;InheritedPriority&gt;</code>：<ul>
+<li>对于任务 T：<code>Max(T.BasePriority, Max(Waiters of Resources owned by T))</code>。</li>
+</ul>
+</li>
+<li>这是一个递归定义（因为 T 可能等待 R2，R2 的拥有者 T2 又在等待...）。</li>
+<li>在 FRP 中，这构成了一个动态图。当 HighPri 任务加入等待队列，<code>WaitersList</code> 变更，触发 <code>InheritedPriority</code> 重算，信号沿依赖图传播给 OwnerTask，调度器立即根据新的优先级信号调度 OwnerTask。</li>
+</ol>
+</li>
+</ul>
+</details>
+<ol start="4">
+<li><strong>预测性内存回收 (Predictive Reclaim)</strong><blockquote>
+<p>传统的 OOM 是事后诸葛亮。请设计一个基于<strong>变化率</strong>的内存保护机制。
+如果内存分速度（Allocation Rate）持续高于回收速度（Reclaim Rate），即使当前仍有空闲内存，也应提前触发保护。请构建这个逻辑。</p>
+</blockquote>
+</li>
+</ol>
+<details>
+<summary>点击展开提示与参考答案</summary>
+<ul>
+<li><strong>提示</strong>：比较一阶导数。</li>
+<li><strong>参考思路</strong>：<ol>
+<li><code>Sig&lt;AllocRate&gt; = derivative(AllocCount)</code>。</li>
+<li><code>Sig&lt;ReclaimRate&gt; = derivative(FreeCount)</code> (注意符号)。</li>
+<li><code>Sig&lt;TimeUntilOOM&gt; = CurrentFree / (AllocRate - ReclaimRate)</code>。</li>
+<li>如果 <code>AllocRate &gt; ReclaimRate</code> 且 <code>TimeUntilOOM &lt; SafetyWindow</code> (例如 2秒)：<ul>
+<li>输出 <code>Signal&lt;Pressure&gt; = High</code>。</li>
+<li>这将提前触发降级算子（如暂停非关键 Alloc），而不是等到 <code>CurrentFree</code> 触底。</li>
+</ul>
+</li>
+</ol>
+</li>
+</ul>
+</details>
+<hr />
+<h2 id="169-gotchas">16.9 常见陷阱与错误 (Gotchas)</h2>
+<h3 id="1-integral-windup">1. 积分饱和 (Integral Windup)</h3>
+<ul>
+<li><strong>问题</strong>：PID 控制器中，如果执行器已达到物理极限（例如 CPU 频率已降至最低），但误差仍然存在（温度仍过高），积分项会持续累积到一巨大的负值。</li>
+<li><strong>后果</strong>：当干扰消失（温度下降）后，控制器需要很长时间来“抵消”那个巨大的积分项，导致频率长时间无法回升，系统性能莫名低下。</li>
+<li><strong>修复</strong>：实现 <code>clamped_integral</code>。当执行器饱和时，停止累积积分，或限制积分项的上下界。</li>
+</ul>
+<h3 id="2-aliasing">2. 采样混叠与盲区 (Aliasing)</h3>
+<ul>
+<li><strong>问题</strong>：假如你的资源监控是每 1 秒 Pull 一次。如果一个恶意进程每秒钟只工作 10ms（但在那 10ms 内占满 CPU），然后休眠 990ms。如果采样点正好在休眠期，你会以为系统空闲。</li>
+<li><strong>后果</strong>：漏报负载，资源计费漏洞。</li>
+<li><strong>修复</strong>：<strong>不要用 Pull 采样</strong>。使用 Push 事件流（Context Switch 事件、Page Fault 事件）进行积分（Accumulate）或计数。只有在最终输出给 UI 时才进行降采样。FRP 的 continuous semantics 必须基于事件积分，而非快照。</li>
+</ul>
+<h3 id="3">3. 反馈延迟导致的震荡</h3>
+<ul>
+<li><strong>问题</strong>：测量温度 -&gt; 决策 -&gt; 调整风扇 -&gt; 温度变化。这个链条有物理延迟（热容）。如果控制器反应太快（P 参数过大），风扇会狂转 -&gt; 停转 -&gt; 狂转。</li>
+<li><strong>修复</strong>：<ul>
+<li>增加<strong>死区 (Deadband)</strong>：在目标温度 $\pm 2^\circ C$ 范围内不调整。</li>
+<li>使用预测控制（如上文的 D 项）。</li>
+<li>确保采样频率显著高于系统的固有频率。</li>
+</ul>
+</li>
+</ul>
+<h3 id="4-phantom-pressure">4. 幽灵压力 (Phantom Pressure)</h3>
+<ul>
+<li><strong>问题</strong>：在层级化治理中，父节点可能因为某个子节点短暂的尖峰而进入“恐慌模式”，对所有子节点施加背压，导致无辜的子节点被限流。</li>
+<li><strong>修复</strong>：在信号向上传播时使用<strong>平滑算子</strong>（如分位数 P95 或滑动平均），过滤掉孤立的尖峰（Outliers）。隔离故障域（Isolation），确保背压精准路由到肇事者（Blame Attribution）。</li>
+</ul>
+            </article>
+            
+            <nav class="page-nav"><a href="chapter15.html" class="nav-link prev">← 第 15 章：安全：能力、策略与审计隔离</a><a href="CLAUDE.html" class="nav-link next">Untitled →</a></nav>
+        </main>
+    </div>
+</body>
+</html>

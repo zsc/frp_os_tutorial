@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <base href="./">
+    <title>第 14 章：网络栈：从“包处理”到“流处理”</title>
+    <link rel="stylesheet" href="assets/style.css">
+    <link rel="stylesheet" href="assets/highlight.css">
+    <script src="assets/script.js" defer></script>
+    <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <script>
+        window.MathJax = {
+            tex: {
+                inlineMath: [['$', '$']],
+                displayMath: [['$$', '$$']],
+                processEscapes: false,
+                packages: {'[+]': ['noerrors', 'ams']}
+            },
+            options: {
+                ignoreHtmlClass: 'tex2jax_ignore',
+                processHtmlClass: 'tex2jax_process'
+            },
+            loader: {
+                load: ['[tex]/noerrors', '[tex]/ams']
+            }
+        };
+    </script>
+</head>
+<body>
+    <div class="container">
+        <nav id="sidebar" class="sidebar">
+            <div class="sidebar-header">
+                <h3>目录</h3>
+                <button id="sidebar-toggle" class="sidebar-toggle">
+                    <span></span>
+                    <span></span>
+                    <span></span>
+                </button>
+            </div>
+            <div class="sidebar-search">
+                <input type="text" id="sidebar-search-input" placeholder="搜索..." autocomplete="off">
+            </div>
+            <div id="tree-container">
+                <nav class="tree-nav" role="tree">
+                    <div class="tree-item " >
+                        <a href="index.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">用 Functional Reactive Programming 重构操作系统</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter1.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 1 章：为什么用 Functional Reactive Programming 重构操作系统</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter2.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 2 章：FRP 基础与内核态实现约束</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter3.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 3 章：操作系统基础回顾与“可重构点”清单</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter4.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 4 章：Reactive Kernel 架构：事件总线 + 状态存储</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter5.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 5 章：时间模型：把“时间”做成一等公民 (chapter5.md)</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter6.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 6 章：执行模型：进程/线程/协程的流语义</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter7.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 7 章：调度器：Reactive Scheduler</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter8.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 8 章：内存管理：压力反馈回路与一致性</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter9.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 9 章：IPC 与同步：用消息流替代锁 (chapter9.md)</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter10.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 10 章：中断、DMA 与设备驱动：把硬件变成流</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter11.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 11 章：系统调用与通用 I/O：统一异步接口</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter12.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 12 章：文件系统：把“变化”当作数据源</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter13.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 13 章：存储栈：块层、NVMe、缓存与持久性</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item active" >
+                        <a href="chapter14.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 14 章：网络栈：从“包处理”到“流处理”</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter15.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 15 章：安全：能力、策略与审计隔离</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="chapter16.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">第 16 章：资源治理——控制回路、QoS 与能耗管理</span>
+                        </a>
+                    </div>
+                
+                    <div class="tree-item " >
+                        <a href="CLAUDE.html" class="tree-link">
+                            <span class="tree-icon">📄</span>
+                            <span class="tree-title">Untitled</span>
+                        </a>
+                    </div>
+                </nav>
+            </div>
+        </nav>
+        
+        <main class="content">
+            <article>
+                <h1 id="14">第 14 章：网络栈：从“包处理”到“流处理”</h1>
+<h2 id="1">1. 开篇：当网络包遇见函数式流</h2>
+<p>在传统的操作系统内核（如 Linux 或 BSD）中，网络栈通常被实现为一个深度嵌套的回调系统。一个数据包（Packet）的生命周期往往开始于网卡中断，经历驱动程序的 <code>alloc_skb</code>，通过软中断（SoftIRQ）上下文中的 Netfilter 钩子，最终在复杂的锁保护下进入 socket 接收队列。</p>
+<p>这种“过程式”设计的痛点显而易见：</p>
+<ol>
+<li><strong>控制流碎片化</strong>：状态分散在全局变量、socket 结构体和协议控制块中。</li>
+<li><strong>难以观测</strong>：如果你想知道“为什么这个包被丢弃了？”，通常需要动态追踪（eBPF）或重新编译内核打开调试日志。</li>
+<li><strong>背压（Backpressure）困难</strong>：当用户态处理慢时，如何优雅地通知网卡减少中断频率？传统内核需要复杂的 NAPI 机制和 socket 缓冲限额配合。</li>
+</ol>
+<p>本章我们将采用 <strong>Functional Reactive Programming (FRP)</strong> 的视角重构网络栈。在这里：</p>
+<ul>
+<li><strong>网络不是数据的“传输”，而是事件的“流动”</strong>。</li>
+<li>物理网卡是一个产生 <code>RawPacket</code> 事件的 <strong>Source（源）</strong>。</li>
+<li>协议层（Ethernet, IP, TCP）是不可变的 <strong>Operator（算子）</strong> 管线。</li>
+<li>拥塞控制和流量整形是基于 <strong>Signal（信号）</strong> 的反馈控制回路。</li>
+</ul>
+<p><strong>本章学习目标</strong>：</p>
+<ol>
+<li>理解如何将 NIC（网卡）的 Ring Buffer 映射为支持背压的事件流。</li>
+<li>掌握利用组合算子（Map/Filter/Merge/GroupBy）构建零拷贝协议解析管线。</li>
+<li>学会用 <code>scan</code>（累加器）和状态机算子重构 TCP 的复杂生命周期（握手、重传、乱序重组）。</li>
+<li>设计一个基于信号的拥塞控制算法，替代传统的 <code>if-else</code> 逻辑。</li>
+</ol>
+<hr />
+<h2 id="2">2. 核心论述</h2>
+<h3 id="21-nic-as-a-stream-source">2.1 网卡作为流的源头 (NIC as a Stream Source)</h3>
+<p>在最底层，网卡通过 DMA 将数据包写入内存中的环形缓冲区（RX Ring），并触发中断。在 FRP 内核中，我们不能简单地在中断处理程序中 <code>emit</code> 事件，因为这会导致“中断风暴”。我们需要一个混合了 <strong>Push（推）</strong> 和 <strong>Pull（拉）</strong> 的模型。</p>
+<h4 id="211-hybrid-push-pull">2.1.1 混合驱动模型 (Hybrid Push-Pull)</h4>
+<p>我们将网卡抽象为一个 <code>Stream&lt;Batch&lt;Packet&gt;&gt;</code>。</p>
+<ol>
+<li><strong>中断作为信号</strong>：中断不再直接处理数据，而是作为一个 <code>Notification Signal</code>，告诉调度器“有数据可读”。</li>
+<li><strong>轮询算子</strong>：调度器根据当前系统的负载信号，决定何时从 Ring Buffer 中“拉取”一批数据。</li>
+</ol>
+<p>这实际上是 NAPI（New API in Linux）的 FRP 化表达：</p>
+<div class="codehilite"><pre><span></span><code>硬件层 (HW Layer)
++----------------+      Interrupt       +------------------+
+| NIC RX Ring    | -------------------&gt; | Interrupt Stream |
+| [P1][P2][P3]...|                      +------------------+
++----------------+                               |
+        ^                                        v
+        | DMA Write                     [ Operator: SwitchMap ]
+        |                               (切换策略：中断驱动 &lt;-&gt; 轮询模式)
++----------------+                               |
+| Memory Pool    | &lt;----(Return/Drop)---+ [ Batched Stream ]
++----------------+                      | {P1, P2, P3}
+</code></pre></div>
+
+<h4 id="212">2.1.2 资源的生命周期</h4>
+<p>FRP 强调不可变性（Immutability），但网络包很大，不能随意拷贝。我们定义 <code>Packet</code> 为一个持有底层 DMA 内存引用的 <strong>句柄（Handle）</strong>。</p>
+<ul>
+<li><strong>创建</strong>：当包进入流时，引用计数 +1。</li>
+<li><strong>销毁</strong>：当流处理完成（无论是被用户消费、被防火墙丢弃，还是发送完成），触发 <code>onDispose</code> 钩子，引用计数 -1。归零时内存归还给 <code>Memory Pool</code>。</li>
+</ul>
+<hr />
+<h3 id="22-protocol-stack-as-pipeline">2.2 协议栈即算子管线 (Protocol Stack as Pipeline)</h3>
+<p>传统协议栈是“洋葱模型”（层层解包）。FRP 协议栈是 <strong>DAG（有向无环图）流水线</strong>。</p>
+<h4 id="221">2.2.1 解析与多路复用</h4>
+<p>我们将每一层协议处理看作流的一次 <code>transform</code>（变换）或 <code>demultiplex</code>（分流）。</p>
+<ul>
+<li><strong>Ethernet Layer</strong>: <code>map(parseEthHeader)</code>。</li>
+<li><strong>IP Layer</strong>: <code>map(parseIPHeader) -&gt; filter(validateChecksum)</code>.</li>
+<li><strong>Routing</strong>: <code>groupBy(protocol)</code>。</li>
+</ul>
+<div class="codehilite"><pre><span></span><code>Stream&lt;RawBuffer&gt;
+      |
+      v
+[Op: Parse Ethernet] -&gt; Stream&lt;EthFrame&gt;
+      |
+      v
+[Op: Parse IP] -&gt; Stream&lt;IPPacket&gt;
+      |
+      +---- filter(addr != local) ----&gt; [Forwarding Stream]
+      |
+      v
+[Op: GroupBy Protocol]
+      |
+      +-- Key: UDP --&gt; Stream&lt;UdpPacket&gt;
+      |                 |
+      |                 +-- groupBy(Port) -&gt; [UDP Socket Streams]
+      |
+      +-- Key: TCP --&gt; Stream&lt;TcpSegment&gt;
+                        |
+                        v
+                 [ TCP Connection Demultiplexer ]
+</code></pre></div>
+
+<p><strong>关键点</strong>：<code>groupBy</code> 算子动态地创建新的流。当一个新的五元（SrcIP, DstIP, SrcPort, DstPort, Proto）出现时，系统会自动衍生出一个新的 <code>Stream&lt;TcpSegment&gt;</code>，这对应着一个新的连接。</p>
+<hr />
+<h3 id="23-tcp-reactive-state-machine">2.3 TCP：反应式状态机 (Reactive State Machine)</h3>
+<p>TCP 是网络栈中最复杂的部分，因为它必须处理<strong>状态</strong>（Sequence Number, Window Size, RTT）。在 FRP 中，我们拒绝使用全局变量修改状态，而是使用 <strong><code>scan</code> (累积扫描)</strong> 算子。</p>
+<h4 id="231">2.3.1 连接状态模型</h4>
+<p>一个 TCP 连接可以被建模为一个函数：
+<code>State_{t+1} = Function(State_t, Event)</code></p>
+<ul>
+<li><strong>Events</strong>: <code>IncomingSegment</code>, <code>UserWriteData</code>, <code>Timeout</code>。</li>
+<li><strong>State</strong>: <code>CurrentSeq</code>, <code>AckNum</code>, <code>CongestionWindow</code>, <code>ReceiveBuffer</code>。</li>
+</ul>
+<div class="codehilite"><pre><span></span><code>                         [ User Write Stream ]
+                                  |
+                                  v
+[ Network Input ] ---&gt; [ Merge Events ] ---&gt; [ Combined Event Stream ]
+                                                      |
+                                                      v
+                                              [ Op: Scan (State Machine) ]
+                                              (处理握手、状态迁移、重组)
+                                                      |
+                                                      v
+[ User Read Stream ] &lt;--- [ Split Output ] ---&gt; [ Network Output Stream ]
+(Payload Data)                                   (ACKs, Retransmits)
+</code></pre></div>
+
+<h4 id="232-map">2.3.2 乱序重组与 Map 算子</h4>
+<p>TCP 最大的挑战是乱序到达。在 <code>scan</code> 的内部状态中，我们需要维护一个 <code>PendingMap</code>。</p>
+<ul>
+<li>当 <code>Seq == Expected</code>：发射数据，更新 <code>Expected</code>，检查 Map 中是否有后续数据。</li>
+<li>当 <code>Seq &gt; Expected</code>：存入 <code>PendingMap</code>（即所谓的 OOO Queue）。</li>
+<li>当 <code>Seq &lt; Expected</code>：丢弃（重复包），发射重复 ACK（DupAck）。</li>
+</ul>
+<hr />
+<h3 id="24-congestion-control-as-feedback-loop">2.4 拥塞控制作为反馈回路 (Congestion Control as Feedback Loop)</h3>
+<p>传统内核中拥塞控制算法（如 Reno, Cubic）往往嵌入在 ACK 处理逻辑中。在 FRP OS 中，我们将拥塞控制分离为一个独立的 <strong>信号处理模块</strong>。</p>
+<p>我们可以构建一个信号图（Signal Graph）：</p>
+<ol>
+<li><strong>RTT Signal</strong>: <code>scan</code> 输入的 ACK 流，计算平滑往返时间（SRTT）。</li>
+<li><strong>Loss Event Stream</strong>: 当发生超时或 3 次重复 ACK 时产生事件。</li>
+<li><strong>BDP Signal</strong>: 带宽延迟积（Bandwidth-Delay Product）。</li>
+</ol>
+<p><strong>拥塞窗口 (cwnd) 信号</strong>：</p>
+<div class="codehilite"><pre><span></span><code><span class="nx">cwndSignal</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nx">merge</span><span class="p">(</span><span class="nx">ackStream</span><span class="p">,</span><span class="w"> </span><span class="nx">lossStream</span><span class="p">).</span><span class="nx">scan</span><span class="p">(</span><span class="nx">initialCwnd</span><span class="p">,</span><span class="w"> </span><span class="p">(</span><span class="nx">w</span><span class="p">,</span><span class="w"> </span><span class="nx">event</span><span class="p">)</span><span class="w"> </span><span class="p">=&gt;</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nx">event</span><span class="w"> </span><span class="nx">is</span><span class="w"> </span><span class="nx">Loss</span><span class="p">)</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="nx">w</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="mf">0.5</span><span class="p">;</span><span class="w">      </span><span class="c1">// 乘法减小</span>
+<span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nx">event</span><span class="w"> </span><span class="nx">is</span><span class="w"> </span><span class="nx">Ack</span><span class="p">)</span><span class="w">  </span><span class="k">return</span><span class="w"> </span><span class="nx">w</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="p">(</span><span class="nx">MSS</span><span class="o">/</span><span class="nx">w</span><span class="p">);</span><span class="w">  </span><span class="c1">// 加法增大 (拥塞避免)</span>
+<span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="nx">w</span><span class="p">;</span>
+<span class="p">});</span>
+</code></pre></div>
+
+<p>这种设计使得更换拥塞控制算法变得极其简单：只需替换计算 <code>cwndSignal</code> 的算子即可（例如换成基于梯度的 BBR 模型）。</p>
+<hr />
+<h3 id="25-socket">2.5 背压与 Socket 接口的消亡</h3>
+<p>在 FRP OS 中，没有 <code>read()</code> 和 <code>write()</code> 系统调用，只有 <strong>流的订阅</strong>。</p>
+<h4 id="251">2.5.1 发送端背压</h4>
+<p>用户态程序向 <code>Connection.OutboundStream</code> 写入数。如果内核的 TCP 发送缓冲区（Send Buffer）满了，或者 <code>cwnd</code> 限制了发送，内核会通过 FRP 的 <strong>Backpressure</strong> 机制暂停用户态的流（例如暂停拉取用户态的 <code>Iterator</code>，或者返回 <code>Pending</code> 状态）。</p>
+<h4 id="252">2.5.2 接收端背压</h4>
+<p>这是真正的端到端流控：</p>
+<ol>
+<li>用户态处理 <code>InboundStream</code> 的速度变慢。</li>
+<li>内核中的 <code>ReceiveBuffer</code> 逐渐填满。</li>
+<li>内核计算出的 <code>ReceiveWindow</code> 信号值下降。</li>
+<li>发送给对端的 ACK 包中 <code>win</code> 字段变小。</li>
+<li>对端发送速率降低。</li>
+</ol>
+<p>这一连串的反应不需要任何显式的代码逻辑，而是由流的 <strong>Bounded Buffer（有界缓冲）</strong> 属性自然导出的。</p>
+<hr />
+<h2 id="3">3. 本章小结</h2>
+<ul>
+<li><strong>硬件即源</strong>：网卡驱动适配层将中断和 DMA 转换为 <code>Stream&lt;Batch&lt;Packet&gt;&gt;</code>，利用切换算子实现 NAPI 风格的轮询。</li>
+<li><strong>协议即算子</strong>：分层协议被展平为算子管线，利用 <code>groupBy</code> 动态创建连接流。</li>
+<li><strong>状态即累积</strong>：TCP 复杂的生周期和状态（如序列号、重组缓冲）被封装在 <code>scan</code> 算子内部，外部看到的是纯净的数据流。</li>
+<li><strong>控制即信号</strong>：拥塞控制算法被显式建模为对 RTT 和丢包信号的响应函数。</li>
+<li><strong>流量控制</strong>：利用 FRP 内置的背压机制，自动实现了从用户态到物理线路的端到端流控。</li>
+</ul>
+<hr />
+<h2 id="4">4. 练习题</h2>
+<h3 id="50">基础题 (50%)</h3>
+<h4 id="141-ping-icmp-echo">练习 14.1：实现 Ping (ICMP Echo) 响应器</h4>
+<p><strong>题目</strong>：给定 <code>Stream&lt;IPPacket&gt;</code>，过滤出 ICMP Echo Request，并生成对应的 Echo Reply 流。</p>
+<details>
+<summary><strong>提示 (Hint)</strong></summary>
+<p>你需要解析 IP 包的 Protocol 字段，再解析 ICMP 类型。生成的 Reply 包需要交换源/目的 IP，并重新计算校验和。这是一个纯粹的 <code>map</code> + <code>filter</code> 练习。</p>
+</details>
+<details>
+<summary><strong>参考答案</strong></summary>
+<div class="codehilite"><pre><span></span><code>icmpStream = ipStream.filter(p =&gt; p.proto == ICMP);
+echoReqs = icmpStream.filter(p =&gt; p.type == ECHO_REQUEST);
+echoReplies = echoReqs.map(req =&gt; {
+    reply = new Packet();
+    reply.dst = req.src;
+    reply.src = localIP;
+    reply.type = ECHO_REPLY;
+    reply.payload = req.payload;
+    reply.checksum = calcChecksum(reply);
+    return reply;
+});
+</code></pre></div>
+
+</details>
+<h4 id="142udp">练习 14.2：UDP 端口分流器</h4>
+<p><strong>题目</strong>：实现一个 <code>Dispatcher</code> 算子。它维护一个端口订阅表。输入是 <code>Stream&lt;UdpPacket&gt;</code>，输出是 <code>Map&lt;Port, Stream&lt;Data&gt;&gt;</code>。当收到一个包时，如果端口有订阅者，数据进入对应流；否则，发送 ICMP Port Unreachable。</p>
+<details>
+<summary><strong>提示 (Hint)</strong></summary>
+<p>可以使用 <code>groupBy</code> 算子，但需要处理“未匹配”的情况（Default Case）。在 FRP 中，这通常通过 <code>split</code> 或 <code>partition</code> 来分离“已处理”和“未处理”的流量。</p>
+</details>
+<details>
+<summary><strong>参考答案</strong></summary>
+<ol>
+<li>维护一个活跃端口集合 <code>activePorts</code>（可以是 Signal）。</li>
+<li>使用 <code>partition</code> 算子将流分为 <code>matchedStream</code> 和 <code>unmatchedStream</code>。</li>
+<li><code>matchedStream</code> 使用 <code>groupBy(packet.dstPort)</code> 分发数据。</li>
+<li><code>unmatchedStream</code> 连接到一个生成 ICMP 错误的算子。</li>
+</ol>
+</details>
+<h4 id="143">练习 14.3：简单的滑动窗口发射器</h4>
+<p><strong>题目</strong>：假设你有一个待发送的字节流 <code>Stream&lt;Byte&gt;</code> 和一个允许发送的信号 <code>Signal&lt;CanSend&gt;</code> (Boolean)。请实现一个算子，只有在 <code>CanSend</code> 为 true 时才从输入流取数据并发射。</p>
+<details>
+<summary><strong>提示 (Hint)</strong></summary>
+<p>这是流控的基础。FRP 中通常有 <code>pausable</code> 或 <code>gate</code> 算子。</p>
+</details>
+<details>
+<summary><strong>参考答案</strong></summary>
+<p>使用 <code>zip</code> 或 <code>sample</code> 的变体。
+<code>outputStream = dataStream.zip(canSendSignal).filter(([data, can]) =&gt; can).map(([data, _]) =&gt; data)</code>。
+更好的实现是使用支持背压的 <code>valve</code> 算子，当信号为 false 时，暂停上游的拉取。</p>
+</details>
+<h3 id="50_1">挑战题 (50%)</h3>
+<h4 id="144tcp">练习 14.4：TCP 零拷贝重传队列</h4>
+<p><strong>题目</strong>：TCP 需要在收到 ACK 前保留已发送数据的副本。零拷贝系统中，我们不能复制数据。请设计一个机制，使得 <code>Packet</code> 对象只有在收到 ACK 后才释放底层内存；如果超时，则重用同一个 <code>Packet</code> 对象进行重传。</p>
+<details>
+<summary><strong>提示 (Hint)</strong></summary>
+<p>你需要一个 <code>RetransmissionQueue</code> 结构，它持有 Packet 的引用（RefCount &gt; 1）。输入流（发送）和 ACK 流（确认）都会作用于这个队列。</p>
+</details>
+<details>
+<summary><strong>参考答案</strong></summary>
+<ol>
+<li><strong>数据结构</strong>：<code>PriorityQueue&lt;PacketHandle&gt;</code>，按 sequence number 排序。</li>
+<li><strong>逻辑</strong>：
+   - 发送时：Packet 引用计数 +1，入队。设置重传 Timer。
+   - 收到 ACK(N)：从队列中移除 seq &lt; N 的包，引用计数 -1（可能触发物理释放）。
+   - 超时：从队列中取出包，引用计数不变，再次推入网卡发送流。</li>
+<li><strong>FRP 实现</strong>：这不仅是流的变换，更是资源生命周期的管理。可以将队列封装在一个 <code>scan</code> 中，输出是一个 <code>Effect</code>（释放内存 或 重发）。</li>
+</ol>
+</details>
+<h4 id="145-bbr">练习 14.5：基于 BBR 思想的带宽探测</h4>
+<p><strong>题目</strong>：BBR 算法不依赖丢包，而是探测最大带宽（BtlBw）和最小延迟（RTprop）。请设计一组算子，从 ACK 流中实时计算当前的传输速率，并维护一个 <code>max_bandwidth</code> 的滑动窗口信号。</p>
+<details>
+<summary><strong>提示 (Hint)</strong></summary>
+<p>速率 = <code>delivered_bytes / interval</code>。你需要测量两个 ACK 之间的时间差和确认的数据量。滑动窗口最大值需要一个高效的 MinMax 堆或单调队列算法。</p>
+</details>
+<details>
+<summary><strong>参考答案</strong></summary>
+<ol>
+<li><strong>Rate Sample</strong>: <code>ackStream</code> 经过 <code>pairwise()</code> 算子，获取 <code>(prevAck, currAck)</code>。
+   - <code>interval = curr.time - prev.time</code>
+   - <code>bytes = curr.acked - prev.acked</code>
+   - <code>rate = bytes / interval</code></li>
+<li><strong>Window Max</strong>: 将 <code>rate</code> 流输入一个 <code>slidingWindow(10RTT)</code> 算子。</li>
+<li><strong>Operator</strong>: 在窗口内维护一个单调递减队列，队头即为窗口内最大带宽 <code>BtlBw</code>。</li>
+</ol>
+</details>
+<h4 id="146-syn-flood">练习 14.6：防御 SYN Flood 的无状态流</h4>
+<p><strong>题目</strong>：当检测到 SYN Flood 攻击（连接请求速率过高）时，内核应自动切换到 SYN Cookie 模式。请用 <code>switchLatest</code> 或类似机制，设计一个能在“有状态握手”和“无状态 Cookie 握手”之间动态切换的管线。</p>
+<details>
+<summary><strong>提示 (Hint)</strong></summary>
+<p>构造一个 <code>Signal&lt;Mode&gt;</code>，基于当前的半连接队列长度。主处理流程订阅 <code>Mode.map(m =&gt; m == NORMAL ? StatefulHandler : CookieHandler)</code>。</p>
+</details>
+<details>
+<summary><strong>参考答案</strong></summary>
+<ol>
+<li><strong>Sensor</strong>: <code>synArrivalStream</code> 计算速率，生成 <code>AttackDetected</code> 信号。</li>
+<li><strong>Strategy A (Normal)</strong>: 分配 TCB (Transmission Control Block)，加入半连接队列。</li>
+<li><strong>Strategy B (Cookie)</strong>: 计算 Cookie，构造 SYN-ACK，不分配内存。</li>
+<li><strong>Switching</strong>:</li>
+</ol>
+<div class="codehilite"><pre><span></span><code><span class="nx">handlerStream</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nx">attackSignal</span><span class="p">.</span><span class="nx">map</span><span class="p">(</span><span class="nx">isAttack</span><span class="w"> </span><span class="p">=&gt;</span><span class="w"> </span>
+<span class="w">    </span><span class="nx">isAttack</span><span class="w"> </span><span class="o">?</span><span class="w"> </span><span class="nx">cookieStrategy</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="kt">normalStrategy</span>
+<span class="p">);</span>
+<span class="c1">// 使用 switchMap 动态切换处理逻辑</span>
+<span class="nx">responseStream</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nx">synStream</span><span class="p">.</span><span class="nx">withLatestFrom</span><span class="p">(</span><span class="nx">handlerStream</span><span class="p">).</span><span class="nx">flatMap</span><span class="p">(([</span><span class="nx">syn</span><span class="p">,</span><span class="w"> </span><span class="nx">handler</span><span class="p">])</span><span class="w"> </span><span class="p">=&gt;</span><span class="w"> </span><span class="nx">handler</span><span class="p">(</span><span class="nx">syn</span><span class="p">));</span>
+</code></pre></div>
+
+</details>
+<hr />
+<h2 id="5-gotchas">5. 常见陷阱与错误 (Gotchas)</h2>
+<h3 id="51-implicit-copying">5.1 隐式的内存拷贝 (Implicit Copying)</h3>
+<p><strong>错误</strong>：在 <code>map</code> 函数中随意修改包的内容（例如 <code>packet.header.ttl--</code>）。
+<strong>陷阱</strong>：如果在 FRP 框架中 <code>packet</code> 是不可变对象（Immutable），修改操作可能会导致整个 Payload 的深拷贝。
+<strong>调试</strong>：检查内核 Profiler 中的 <code>memcpy</code> 热点。
+<strong>修正</strong>：使用写时复制（COW）优化，或者使用“Delta Description”——只记录修改的元数据，不修改实际 Buffer，直到网卡 DMA 发送前一刻才应用修改。</p>
+<h3 id="52-scheduler-starvation">5.2 调度器饿死 (Scheduler Starvation)</h3>
+<p><strong>错误</strong>：在一个高优先级的流中进行极其复杂的协议解析（例如正则表达式匹配 DPI）。
+<strong>陷阱</strong>：FRP 运行时通常是协作式调度的。如果一个算子运行时间过长（超过几微秒），会阻塞同一个核心上的其他流（如心跳包处理），导致连接超时。
+<strong>修正</strong>：确保所有算子都是 O(1) 或 O(n) 且 n 很小的。对于重型计算，必须使用 <code>observeOn(WorkerPool)</code> 将事件转移到后台线程处理。</p>
+<h3 id="53-broken-backpressure">5.3 错误的背压传播 (Broken Backpressure)</h3>
+<p><strong>错误</strong>：使用了无界的中间 Buffer（如 <code>observeOn</code> 默认队列），或者算子丢弃了下游的“暂停”信号。
+<strong>现象</strong>：发送端用户进程狂发数据，内存被内核 Buffer 撑爆，最后 OOM。
+<strong>修正</strong>：全链路必须支持 <strong>Reactive Streams</strong> 规范。如果 Socket 发送缓冲区满，<code>Source</code> 必须停止从用户空间拉取数据（Return <code>NotReady</code>），而不是将其缓存在内核堆中。</p>
+<h3 id="54-dependency-cycles">5.4 环路依赖 (Dependency Cycles)</h3>
+<p><strong>错误</strong>：TCP 的 <code>Output</code> 依赖 <code>State</code>，而 <code>State</code> 更新依赖 <code>Input</code>，<code>Input</code> 的处理（ACK）又依赖 <code>Output</code>（触发重传）。
+<strong>陷阱</strong>：在构造流图时形成闭环，导死锁或递归爆栈。
+<strong>修正</strong>：必须引入 <code>feedback</code> 或 <code>delay</code> 算子来打破同步循环，明确状态更新发生在当前时间步（Time Step）结束之后。</p>
+            </article>
+            
+            <nav class="page-nav"><a href="chapter13.html" class="nav-link prev">← 第 13 章：存储栈：块层、NVMe、缓存与持久性</a><a href="chapter15.html" class="nav-link next">第 15 章：安全：能力、策略与审计隔离 →</a></nav>
+        </main>
+    </div>
+</body>
+</html>
